@@ -36,9 +36,25 @@ uv run permit-run-benchmark
 # 6. Review a single permit package and print the drafted Correction Letter
 uv run permit-review --case-dir benchmarks/seattle_wa_dadu_v1/cases/CASE-024
 
-# 7. Run unit, pipeline & dataset integrity tests
+# 7. Run unit, pipeline, API & dataset integrity tests
 uv run pytest -v
 ```
+
+## Running the Human-in-the-Loop Reviewer Dashboard (Phase 2)
+
+Start the FastAPI backend (auto-seeds the 28 Seattle DADU benchmark applications into SQLite on first boot) and the Next.js split-screen Reviewer UI:
+
+```bash
+# Terminal 1 — Start FastAPI backend on http://127.0.0.1:8000
+uv run permit-api
+
+# Terminal 2 — Start Next.js Reviewer Dashboard on http://localhost:3000
+cd web
+npm install
+npm run dev
+```
+
+Open **http://localhost:3000** to inspect the triage queue, upload new PDF permit packages, view interactive bounding-box evidence overlays on architectural plan sheets, resolve escalations, edit/export Correction Letters (`.pdf`, `.docx`, `.md`), and complete Plan Examiner sign-off.
 
 ## Benchmark Results (`seattle_wa_dadu_v1` — 28 Cases)
 
@@ -56,5 +72,5 @@ uv run pytest -v
 - [x] Product analysis & detailed PRD (`PRD.md`)
 - [x] Phase 0: Seattle WA Detached ADU Code Pack (`code_packs/seattle_wa_dadu_2026/`) & 28-application PDF evaluation benchmark (`benchmarks/seattle_wa_dadu_v1/`)
 - [x] Phase 1: Hybrid vector/zoomed-crop extraction pipeline, deterministic Python rule engine, Hybrid RAG + citation gate, Plan-Act-Observe orchestrator & correction letter generator
-- [ ] Phase 2: Human-in-the-Loop reviewer dashboard & correction letter export UI
+- [x] Phase 2: Human-in-the-Loop reviewer dashboard (`web/`), FastAPI backend, trigger-protected immutable SQLite audit store, escalation resolution & `.pdf`/`.docx`/`.md` correction letter exporter
 - [ ] Phase 3: Calibration, stress testing & pilot demo
