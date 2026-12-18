@@ -1,0 +1,46 @@
+{
+  "case_id": "CASE-023",
+  "cohort": "multi_violation",
+  "title": "Garage Exclusion Cap Overflow + Excessive Base Wall Height",
+  "description": "1,420 sqft total building with 350 sqft garage (only 250 sqft excluded -> 1,170 sqft chargeable GFA) and 33.5 ft base wall height.",
+  "expected_disposition": "CORRECTIONS_REQUIRED",
+  "true_plan_facts": {
+    "zoning_district": "NR2",
+    "applicant_signed": true,
+    "lot_area_sqft": 6000.0,
+    "existing_house_footprint_sqft": 1500.0,
+    "existing_other_structures_footprint_sqft": 0.0,
+    "existing_adu_count": 0,
+    "proposed_dadu_footprint_sqft": 720.0,
+    "proposed_dadu_gfa_sqft": 1420.0,
+    "attached_garage_sqft": 350.0,
+    "bike_storage_sqft": 0.0,
+    "proposed_base_height_ft": 33.5,
+    "proposed_ridge_height_ft": 36.5,
+    "roof_pitch_rise_per_12": 5.0,
+    "front_setback_ft": 22.0,
+    "rear_setback_ft": 8.0,
+    "side_setback_min_ft": 5.5,
+    "side_setback_avg_ft": 6.0,
+    "building_separation_ft": 12.0,
+    "pedestrian_path_width_ft": 3.5,
+    "off_street_parking_spaces_proposed": 0,
+    "abuts_alley": false,
+    "is_garage_conversion": false
+  },
+  "expected_non_pass_findings": [
+    {
+      "rule_id": "AREA_MAX_GFA",
+      "expected_status": "FAIL",
+      "expected_section_id": "SMC 23.42.022.B.1",
+      "reason": "Garage exclusion capped at 250 sqft; chargeable GFA 1,170 sqft > 1,000 sqft."
+    },
+    {
+      "rule_id": "HEIGHT_MAX_LIMIT",
+      "expected_status": "FAIL",
+      "expected_section_id": "SMC 23.44.012.A",
+      "reason": "Base eave height 33.5 ft exceeds 32.0 ft base limit despite pitched roof."
+    }
+  ],
+  "planted_discrepancies": []
+}

@@ -1,0 +1,33 @@
+{
+  "case_id": "CASE-008",
+  "cohort": "compliant",
+  "title": "Compact RSL Lot at 48.75% Coverage",
+  "description": "4,000 sqft Residential Small Lot (RSL) parcel just under the 50% coverage cap with compliant 3.2 ft access path.",
+  "expected_disposition": "READY_FOR_VERIFICATION",
+  "true_plan_facts": {
+    "zoning_district": "RSL",
+    "applicant_signed": true,
+    "lot_area_sqft": 4000.0,
+    "existing_house_footprint_sqft": 1350.0,
+    "existing_other_structures_footprint_sqft": 0.0,
+    "existing_adu_count": 0,
+    "proposed_dadu_footprint_sqft": 600.0,
+    "proposed_dadu_gfa_sqft": 780.0,
+    "attached_garage_sqft": 0.0,
+    "bike_storage_sqft": 0.0,
+    "proposed_base_height_ft": 24.0,
+    "proposed_ridge_height_ft": 24.0,
+    "roof_pitch_rise_per_12": 0.0,
+    "front_setback_ft": 22.0,
+    "rear_setback_ft": 5.0,
+    "side_setback_min_ft": 5.0,
+    "side_setback_avg_ft": 5.0,
+    "building_separation_ft": 5.5,
+    "pedestrian_path_width_ft": 3.2,
+    "off_street_parking_spaces_proposed": 0,
+    "abuts_alley": false,
+    "is_garage_conversion": false
+  },
+  "expected_non_pass_findings": [],
+  "planted_discrepancies": []
+}

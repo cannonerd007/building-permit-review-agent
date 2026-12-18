@@ -1,0 +1,33 @@
+{
+  "case_id": "CASE-003",
+  "cohort": "compliant",
+  "title": "Carriage House DADU with Garage & Bike GFA Exclusions",
+  "description": "1,260 sqft total building gross area reduced to exactly 1,000 sqft chargeable GFA via 230 sqft garage + 30 sqft bike storage exclusions.",
+  "expected_disposition": "READY_FOR_VERIFICATION",
+  "true_plan_facts": {
+    "zoning_district": "NR3",
+    "applicant_signed": true,
+    "lot_area_sqft": 6800.0,
+    "existing_house_footprint_sqft": 1750.0,
+    "existing_other_structures_footprint_sqft": 0.0,
+    "existing_adu_count": 0,
+    "proposed_dadu_footprint_sqft": 780.0,
+    "proposed_dadu_gfa_sqft": 1260.0,
+    "attached_garage_sqft": 230.0,
+    "bike_storage_sqft": 30.0,
+    "proposed_base_height_ft": 26.0,
+    "proposed_ridge_height_ft": 31.0,
+    "roof_pitch_rise_per_12": 6.0,
+    "front_setback_ft": 22.0,
+    "rear_setback_ft": 6.0,
+    "side_setback_min_ft": 5.5,
+    "side_setback_avg_ft": 6.0,
+    "building_separation_ft": 12.0,
+    "pedestrian_path_width_ft": 3.5,
+    "off_street_parking_spaces_proposed": 0,
+    "abuts_alley": true,
+    "is_garage_conversion": false
+  },
+  "expected_non_pass_findings": [],
+  "planted_discrepancies": []
+}

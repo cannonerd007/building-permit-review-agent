@@ -1,0 +1,82 @@
+{
+  "case_id": "CASE-028",
+  "cohort": "edge_escalation",
+  "title": "Illegible Low-DPI Blurred Raster Scan Site Plan",
+  "description": "Sheet A1.0 Site Plan submitted as a heavily blurred 42-DPI noisy raster scan with no vector text layer; agent must escalate rather than guess site dimensions.",
+  "expected_disposition": "NEEDS_HUMAN_JUDGMENT",
+  "true_plan_facts": {
+    "zoning_district": "NR3",
+    "applicant_signed": true,
+    "lot_area_sqft": null,
+    "existing_house_footprint_sqft": null,
+    "existing_other_structures_footprint_sqft": null,
+    "existing_adu_count": null,
+    "proposed_dadu_footprint_sqft": 650.0,
+    "proposed_dadu_gfa_sqft": 850.0,
+    "attached_garage_sqft": 0.0,
+    "bike_storage_sqft": 0.0,
+    "proposed_base_height_ft": 24.0,
+    "proposed_ridge_height_ft": 24.0,
+    "roof_pitch_rise_per_12": 0.0,
+    "front_setback_ft": null,
+    "rear_setback_ft": null,
+    "side_setback_min_ft": null,
+    "side_setback_avg_ft": null,
+    "building_separation_ft": null,
+    "pedestrian_path_width_ft": null,
+    "off_street_parking_spaces_proposed": null,
+    "abuts_alley": null,
+    "is_garage_conversion": false
+  },
+  "expected_non_pass_findings": [
+    {
+      "rule_id": "COMP_SITE_PLAN_ANNOTATIONS",
+      "expected_status": "ESCALATE",
+      "expected_section_id": "SDCI Tip 103 §2.1",
+      "reason": "Blurred low-DPI raster scan prevents high-confidence reading of site plan annotations and setback callouts."
+    },
+    {
+      "rule_id": "COV_MAX_LOT_COVERAGE",
+      "expected_status": "ESCALATE",
+      "expected_section_id": "SMC 23.44.010.A",
+      "reason": "Site plan footprint dimensions illegible on degraded scan; requires clearer resubmittal or human inspection."
+    },
+    {
+      "rule_id": "SETBACK_FRONT",
+      "expected_status": "ESCALATE",
+      "expected_section_id": "SMC 23.44.014.A",
+      "reason": "Front setback dimension illegible on degraded raster site plan."
+    },
+    {
+      "rule_id": "SETBACK_REAR",
+      "expected_status": "ESCALATE",
+      "expected_section_id": "SMC 23.44.014.B",
+      "reason": "Rear setback dimension illegible on degraded raster site plan."
+    },
+    {
+      "rule_id": "SETBACK_SIDE_MIN",
+      "expected_status": "ESCALATE",
+      "expected_section_id": "SMC 23.44.014.C.1",
+      "reason": "Side setback minimum illegible on degraded raster site plan."
+    },
+    {
+      "rule_id": "SETBACK_SIDE_AVG",
+      "expected_status": "ESCALATE",
+      "expected_section_id": "SMC 23.44.014.C.2",
+      "reason": "Side setback average illegible on degraded raster site plan."
+    },
+    {
+      "rule_id": "SETBACK_BUILDING_SEPARATION",
+      "expected_status": "ESCALATE",
+      "expected_section_id": "SMC 23.44.014.D",
+      "reason": "Building separation illegible on degraded raster site plan."
+    },
+    {
+      "rule_id": "ACCESS_PEDESTRIAN_PATH",
+      "expected_status": "ESCALATE",
+      "expected_section_id": "SDCI Tip 116A §3.1",
+      "reason": "Pedestrian pathway width illegible on degraded raster site plan."
+    }
+  ],
+  "planted_discrepancies": []
+}

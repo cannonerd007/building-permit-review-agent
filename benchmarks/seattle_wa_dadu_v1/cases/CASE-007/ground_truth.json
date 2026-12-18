@@ -1,0 +1,33 @@
+{
+  "case_id": "CASE-007",
+  "cohort": "compliant",
+  "title": "Stepped Side Facade Meeting 3-ft Min & 5-ft Average",
+  "description": "Architectural bay steps to 3.4 ft from side line while maintaining 5.3 ft average side setback.",
+  "expected_disposition": "READY_FOR_VERIFICATION",
+  "true_plan_facts": {
+    "zoning_district": "NR3",
+    "applicant_signed": true,
+    "lot_area_sqft": 4800.0,
+    "existing_house_footprint_sqft": 1300.0,
+    "existing_other_structures_footprint_sqft": 0.0,
+    "existing_adu_count": 0,
+    "proposed_dadu_footprint_sqft": 520.0,
+    "proposed_dadu_gfa_sqft": 880.0,
+    "attached_garage_sqft": 0.0,
+    "bike_storage_sqft": 0.0,
+    "proposed_base_height_ft": 24.0,
+    "proposed_ridge_height_ft": 24.0,
+    "roof_pitch_rise_per_12": 0.0,
+    "front_setback_ft": 22.0,
+    "rear_setback_ft": 5.5,
+    "side_setback_min_ft": 3.4,
+    "side_setback_avg_ft": 5.3,
+    "building_separation_ft": 6.5,
+    "pedestrian_path_width_ft": 3.5,
+    "off_street_parking_spaces_proposed": 0,
+    "abuts_alley": false,
+    "is_garage_conversion": false
+  },
+  "expected_non_pass_findings": [],
+  "planted_discrepancies": []
+}

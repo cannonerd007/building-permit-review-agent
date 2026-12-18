@@ -1,0 +1,40 @@
+{
+  "case_id": "CASE-011",
+  "cohort": "single_violation",
+  "title": "Lot Coverage Over 50% Limit (54.0%)",
+  "description": "5,000 sqft NR3 lot with 1,950 sqft existing house + 750 sqft DADU footprint = 2,700 sqft (54.0% > 50.0%).",
+  "expected_disposition": "CORRECTIONS_REQUIRED",
+  "true_plan_facts": {
+    "zoning_district": "NR3",
+    "applicant_signed": true,
+    "lot_area_sqft": 5000.0,
+    "existing_house_footprint_sqft": 1950.0,
+    "existing_other_structures_footprint_sqft": 0.0,
+    "existing_adu_count": 0,
+    "proposed_dadu_footprint_sqft": 750.0,
+    "proposed_dadu_gfa_sqft": 900.0,
+    "attached_garage_sqft": 0.0,
+    "bike_storage_sqft": 0.0,
+    "proposed_base_height_ft": 24.0,
+    "proposed_ridge_height_ft": 24.0,
+    "roof_pitch_rise_per_12": 0.0,
+    "front_setback_ft": 22.0,
+    "rear_setback_ft": 8.0,
+    "side_setback_min_ft": 5.5,
+    "side_setback_avg_ft": 6.0,
+    "building_separation_ft": 12.0,
+    "pedestrian_path_width_ft": 3.5,
+    "off_street_parking_spaces_proposed": 0,
+    "abuts_alley": false,
+    "is_garage_conversion": false
+  },
+  "expected_non_pass_findings": [
+    {
+      "rule_id": "COV_MAX_LOT_COVERAGE",
+      "expected_status": "FAIL",
+      "expected_section_id": "SMC 23.44.010.A",
+      "reason": "Lot coverage 54.0% exceeds 50.0% maximum."
+    }
+  ],
+  "planted_discrepancies": []
+}

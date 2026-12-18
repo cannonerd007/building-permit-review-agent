@@ -1,0 +1,40 @@
+{
+  "case_id": "CASE-017",
+  "cohort": "single_violation",
+  "title": "Ineligible Industrial General Zoning (IG2)",
+  "description": "Application proposes a residential Detached ADU on an IG2 industrial parcel in SoDo.",
+  "expected_disposition": "CORRECTIONS_REQUIRED",
+  "true_plan_facts": {
+    "zoning_district": "IG2",
+    "applicant_signed": true,
+    "lot_area_sqft": 6000.0,
+    "existing_house_footprint_sqft": 1500.0,
+    "existing_other_structures_footprint_sqft": 0.0,
+    "existing_adu_count": 0,
+    "proposed_dadu_footprint_sqft": 650.0,
+    "proposed_dadu_gfa_sqft": 850.0,
+    "attached_garage_sqft": 0.0,
+    "bike_storage_sqft": 0.0,
+    "proposed_base_height_ft": 24.0,
+    "proposed_ridge_height_ft": 24.0,
+    "roof_pitch_rise_per_12": 0.0,
+    "front_setback_ft": 22.0,
+    "rear_setback_ft": 8.0,
+    "side_setback_min_ft": 5.5,
+    "side_setback_avg_ft": 6.0,
+    "building_separation_ft": 12.0,
+    "pedestrian_path_width_ft": 3.5,
+    "off_street_parking_spaces_proposed": 0,
+    "abuts_alley": false,
+    "is_garage_conversion": false
+  },
+  "expected_non_pass_findings": [
+    {
+      "rule_id": "ELIG_ZONING_DISTRICT",
+      "expected_status": "FAIL",
+      "expected_section_id": "SMC 23.42.022.A.1",
+      "reason": "Zone IG2 does not permit residential DADUs."
+    }
+  ],
+  "planted_discrepancies": []
+}

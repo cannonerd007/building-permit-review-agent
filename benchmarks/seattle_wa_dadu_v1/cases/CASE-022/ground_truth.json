@@ -1,0 +1,58 @@
+{
+  "case_id": "CASE-022",
+  "cohort": "multi_violation",
+  "title": "Incomplete Submittal: Missing Elevations, Missing Scale/North & Unsigned Form",
+  "description": "Plan set omits Sheet A3.0 Elevations, omits North arrow & scale on Site Plan, and has an unsigned application form.",
+  "expected_disposition": "CORRECTIONS_REQUIRED",
+  "true_plan_facts": {
+    "zoning_district": "NR3",
+    "applicant_signed": false,
+    "lot_area_sqft": 6000.0,
+    "existing_house_footprint_sqft": 1500.0,
+    "existing_other_structures_footprint_sqft": 0.0,
+    "existing_adu_count": 0,
+    "proposed_dadu_footprint_sqft": 650.0,
+    "proposed_dadu_gfa_sqft": 850.0,
+    "attached_garage_sqft": 0.0,
+    "bike_storage_sqft": 0.0,
+    "proposed_base_height_ft": null,
+    "proposed_ridge_height_ft": null,
+    "roof_pitch_rise_per_12": null,
+    "front_setback_ft": 22.0,
+    "rear_setback_ft": 8.0,
+    "side_setback_min_ft": 5.5,
+    "side_setback_avg_ft": 6.0,
+    "building_separation_ft": 12.0,
+    "pedestrian_path_width_ft": 3.5,
+    "off_street_parking_spaces_proposed": 0,
+    "abuts_alley": false,
+    "is_garage_conversion": false
+  },
+  "expected_non_pass_findings": [
+    {
+      "rule_id": "COMP_REQUIRED_SHEETS",
+      "expected_status": "MISSING_INFO",
+      "expected_section_id": "SDCI Tip 103 §1.1",
+      "reason": "Missing ELEVATIONS sheet (A3.0)."
+    },
+    {
+      "rule_id": "COMP_SITE_PLAN_ANNOTATIONS",
+      "expected_status": "MISSING_INFO",
+      "expected_section_id": "SDCI Tip 103 §2.1",
+      "reason": "Site plan missing North arrow and drawing scale."
+    },
+    {
+      "rule_id": "COMP_APPLICANT_SIGNATURE",
+      "expected_status": "FAIL",
+      "expected_section_id": "SDCI Tip 116A §1.2",
+      "reason": "Application intake form is unsigned."
+    },
+    {
+      "rule_id": "HEIGHT_MAX_LIMIT",
+      "expected_status": "MISSING_INFO",
+      "expected_section_id": "SMC 23.44.012.A",
+      "reason": "Cannot verify drawn structure height without Exterior Elevations sheet."
+    }
+  ],
+  "planted_discrepancies": []
+}

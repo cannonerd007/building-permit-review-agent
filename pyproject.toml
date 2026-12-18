@@ -1,0 +1,31 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "permit-agent"
+version = "0.1.0"
+description = "Agentic AI copilot for municipal building permit review (Seattle WA Detached ADU v1)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.7.0",
+    "pymupdf>=1.24.0",
+    "pillow>=10.3.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.2.0",
+]
+
+[project.scripts]
+permit-generate-benchmark = "permit_agent.eval.generator:main"
+permit-eval = "permit_agent.eval.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/permit_agent"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

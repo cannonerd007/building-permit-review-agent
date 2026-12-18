@@ -1,0 +1,18 @@
+{
+  "pack_id": "seattle_wa_dadu_2026",
+  "jurisdiction": "seattle_wa",
+  "jurisdiction_name": "City of Seattle, WA",
+  "permit_type": "detached_adu",
+  "permit_type_name": "Detached Accessory Dwelling Unit (DADU)",
+  "version": "2026.1.0",
+  "effective_date": "2026-01-01",
+  "supported_zones": ["NR1", "NR2", "NR3", "RSL"],
+  "corpus_files": [
+    "corpus/smc_23_42_022_adu.md",
+    "corpus/smc_23_44_nr_standards.md",
+    "corpus/smc_23_54_parking_access.md",
+    "corpus/smc_25_09_25_11_overlays_trees.md",
+    "corpus/sdci_tip_103_116a_submittal.md"
+  ],
+  "rule_count": 18
+}

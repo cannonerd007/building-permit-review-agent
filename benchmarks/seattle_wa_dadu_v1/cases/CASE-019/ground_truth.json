@@ -1,0 +1,46 @@
+{
+  "case_id": "CASE-019",
+  "cohort": "multi_violation",
+  "title": "Oversized Floor Area & Over-Coverage Compounding Violation",
+  "description": "5,000 sqft lot with 1,900 sqft house + 850 sqft DADU footprint (55.0% coverage) and 1,180 sqft chargeable GFA.",
+  "expected_disposition": "CORRECTIONS_REQUIRED",
+  "true_plan_facts": {
+    "zoning_district": "NR3",
+    "applicant_signed": true,
+    "lot_area_sqft": 5000.0,
+    "existing_house_footprint_sqft": 1900.0,
+    "existing_other_structures_footprint_sqft": 0.0,
+    "existing_adu_count": 0,
+    "proposed_dadu_footprint_sqft": 850.0,
+    "proposed_dadu_gfa_sqft": 1180.0,
+    "attached_garage_sqft": 0.0,
+    "bike_storage_sqft": 0.0,
+    "proposed_base_height_ft": 24.0,
+    "proposed_ridge_height_ft": 24.0,
+    "roof_pitch_rise_per_12": 0.0,
+    "front_setback_ft": 22.0,
+    "rear_setback_ft": 8.0,
+    "side_setback_min_ft": 5.5,
+    "side_setback_avg_ft": 6.0,
+    "building_separation_ft": 12.0,
+    "pedestrian_path_width_ft": 3.5,
+    "off_street_parking_spaces_proposed": 0,
+    "abuts_alley": false,
+    "is_garage_conversion": false
+  },
+  "expected_non_pass_findings": [
+    {
+      "rule_id": "AREA_MAX_GFA",
+      "expected_status": "FAIL",
+      "expected_section_id": "SMC 23.42.022.B.1",
+      "reason": "Chargeable GFA 1,180 sqft > 1,000 sqft cap."
+    },
+    {
+      "rule_id": "COV_MAX_LOT_COVERAGE",
+      "expected_status": "FAIL",
+      "expected_section_id": "SMC 23.44.010.A",
+      "reason": "Lot coverage 55.0% > 50.0% maximum."
+    }
+  ],
+  "planted_discrepancies": []
+}

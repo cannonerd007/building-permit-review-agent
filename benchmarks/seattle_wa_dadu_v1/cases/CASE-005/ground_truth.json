@@ -1,0 +1,33 @@
+{
+  "case_id": "CASE-005",
+  "cohort": "compliant",
+  "title": "Second ADU Utilizing 3-Unit 10-ft Front Setback",
+  "description": "Lot with 1 principal house + 1 existing AADU + 1 proposed DADU (3 total units) qualifying for 10.0 ft front setback (drawn at 11.5 ft).",
+  "expected_disposition": "READY_FOR_VERIFICATION",
+  "true_plan_facts": {
+    "zoning_district": "NR3",
+    "applicant_signed": true,
+    "lot_area_sqft": 6200.0,
+    "existing_house_footprint_sqft": 1600.0,
+    "existing_other_structures_footprint_sqft": 0.0,
+    "existing_adu_count": 1,
+    "proposed_dadu_footprint_sqft": 580.0,
+    "proposed_dadu_gfa_sqft": 900.0,
+    "attached_garage_sqft": 0.0,
+    "bike_storage_sqft": 0.0,
+    "proposed_base_height_ft": 24.0,
+    "proposed_ridge_height_ft": 24.0,
+    "roof_pitch_rise_per_12": 0.0,
+    "front_setback_ft": 11.5,
+    "rear_setback_ft": 6.0,
+    "side_setback_min_ft": 5.5,
+    "side_setback_avg_ft": 6.0,
+    "building_separation_ft": 8.0,
+    "pedestrian_path_width_ft": 3.5,
+    "off_street_parking_spaces_proposed": 0,
+    "abuts_alley": false,
+    "is_garage_conversion": false
+  },
+  "expected_non_pass_findings": [],
+  "planted_discrepancies": []
+}

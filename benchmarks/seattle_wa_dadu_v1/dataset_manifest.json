@@ -1,0 +1,265 @@
+{
+  "benchmark_id": "seattle_wa_dadu_v1",
+  "code_pack_id": "seattle_wa_dadu_2026",
+  "total_cases": 28,
+  "cohort_counts": {
+    "compliant": 8,
+    "single_violation": 10,
+    "multi_violation": 5,
+    "edge_escalation": 5
+  },
+  "cases": [
+    {
+      "case_id": "CASE-001",
+      "cohort": "compliant",
+      "title": "Standard NR3 Backyard DADU (Clean Pass)",
+      "expected_disposition": "READY_FOR_VERIFICATION",
+      "non_pass_finding_count": 0,
+      "pdf_pages": 4,
+      "raster_degraded": false
+    },
+    {
+      "case_id": "CASE-002",
+      "cohort": "compliant",
+      "title": "Alley-Abutting Zero Rear Setback DADU",
+      "expected_disposition": "READY_FOR_VERIFICATION",
+      "non_pass_finding_count": 0,
+      "pdf_pages": 4,
+      "raster_degraded": false
+    },
+    {
+      "case_id": "CASE-003",
+      "cohort": "compliant",
+      "title": "Carriage House DADU with Garage & Bike GFA Exclusions",
+      "expected_disposition": "READY_FOR_VERIFICATION",
+      "non_pass_finding_count": 0,
+      "pdf_pages": 4,
+      "raster_degraded": false
+    },
+    {
+      "case_id": "CASE-004",
+      "cohort": "compliant",
+      "title": "Pitched-Roof Ridge Bonus up to 35.5 ft",
+      "expected_disposition": "READY_FOR_VERIFICATION",
+      "non_pass_finding_count": 0,
+      "pdf_pages": 4,
+      "raster_degraded": false
+    },
+    {
+      "case_id": "CASE-005",
+      "cohort": "compliant",
+      "title": "Second ADU Utilizing 3-Unit 10-ft Front Setback",
+      "expected_disposition": "READY_FOR_VERIFICATION",
+      "non_pass_finding_count": 0,
+      "pdf_pages": 4,
+      "raster_degraded": false
+    },
+    {
+      "case_id": "CASE-006",
+      "cohort": "compliant",
+      "title": "Large NR1 Lot with Zero Off-Street Parking",
+      "expected_disposition": "READY_FOR_VERIFICATION",
+      "non_pass_finding_count": 0,
+      "pdf_pages": 4,
+      "raster_degraded": false
+    },
+    {
+      "case_id": "CASE-007",
+      "cohort": "compliant",
+      "title": "Stepped Side Facade Meeting 3-ft Min & 5-ft Average",
+      "expected_disposition": "READY_FOR_VERIFICATION",
+      "non_pass_finding_count": 0,
+      "pdf_pages": 4,
+      "raster_degraded": false
+    },
+    {
+      "case_id": "CASE-008",
+      "cohort": "compliant",
+      "title": "Compact RSL Lot at 48.75% Coverage",
+      "expected_disposition": "READY_FOR_VERIFICATION",
+      "non_pass_finding_count": 0,
+      "pdf_pages": 4,
+      "raster_degraded": false
+    },
+    {
+      "case_id": "CASE-009",
+      "cohort": "single_violation",
+      "title": "Rear Setback Encroachment Without Alley (3.5 ft)",
+      "expected_disposition": "CORRECTIONS_REQUIRED",
+      "non_pass_finding_count": 1,
+      "pdf_pages": 4,
+      "raster_degraded": false
+    },
+    {
+      "case_id": "CASE-010",
+      "cohort": "single_violation",
+      "title": "Excessive DADU Gross Floor Area (1,140 sq ft)",
+      "expected_disposition": "CORRECTIONS_REQUIRED",
+      "non_pass_finding_count": 1,
+      "pdf_pages": 4,
+      "raster_degraded": false
+    },
+    {
+      "case_id": "CASE-011",
+      "cohort": "single_violation",
+      "title": "Lot Coverage Over 50% Limit (54.0%)",
+      "expected_disposition": "CORRECTIONS_REQUIRED",
+      "non_pass_finding_count": 1,
+      "pdf_pages": 4,
+      "raster_degraded": false
+    },
+    {
+      "case_id": "CASE-012",
+      "cohort": "single_violation",
+      "title": "Flat-Roof Height Exceeds 32-ft Base Cap (34.2 ft)",
+      "expected_disposition": "CORRECTIONS_REQUIRED",
+      "non_pass_finding_count": 1,
+      "pdf_pages": 4,
+      "raster_degraded": false
+    },
+    {
+      "case_id": "CASE-013",
+      "cohort": "single_violation",
+      "title": "Pitched-Roof Ridge Exceeds 37-ft Absolute Cap (38.6 ft)",
+      "expected_disposition": "CORRECTIONS_REQUIRED",
+      "non_pass_finding_count": 1,
+      "pdf_pages": 4,
+      "raster_degraded": false
+    },
+    {
+      "case_id": "CASE-014",
+      "cohort": "single_violation",
+      "title": "Side Yard Point Clearance Under 3-ft Minimum (2.1 ft)",
+      "expected_disposition": "CORRECTIONS_REQUIRED",
+      "non_pass_finding_count": 1,
+      "pdf_pages": 4,
+      "raster_degraded": false
+    },
+    {
+      "case_id": "CASE-015",
+      "cohort": "single_violation",
+      "title": "Insufficient Building Separation (3.8 ft)",
+      "expected_disposition": "CORRECTIONS_REQUIRED",
+      "non_pass_finding_count": 1,
+      "pdf_pages": 4,
+      "raster_degraded": false
+    },
+    {
+      "case_id": "CASE-016",
+      "cohort": "single_violation",
+      "title": "Third ADU on Lot Exceeding 2-ADU Cap",
+      "expected_disposition": "CORRECTIONS_REQUIRED",
+      "non_pass_finding_count": 1,
+      "pdf_pages": 4,
+      "raster_degraded": false
+    },
+    {
+      "case_id": "CASE-017",
+      "cohort": "single_violation",
+      "title": "Ineligible Industrial General Zoning (IG2)",
+      "expected_disposition": "CORRECTIONS_REQUIRED",
+      "non_pass_finding_count": 1,
+      "pdf_pages": 4,
+      "raster_degraded": false
+    },
+    {
+      "case_id": "CASE-018",
+      "cohort": "single_violation",
+      "title": "Obstructed / Narrow Pedestrian Access Pathway (2.2 ft)",
+      "expected_disposition": "CORRECTIONS_REQUIRED",
+      "non_pass_finding_count": 1,
+      "pdf_pages": 4,
+      "raster_degraded": false
+    },
+    {
+      "case_id": "CASE-019",
+      "cohort": "multi_violation",
+      "title": "Oversized Floor Area & Over-Coverage Compounding Violation",
+      "expected_disposition": "CORRECTIONS_REQUIRED",
+      "non_pass_finding_count": 2,
+      "pdf_pages": 4,
+      "raster_degraded": false
+    },
+    {
+      "case_id": "CASE-020",
+      "cohort": "multi_violation",
+      "title": "Triple Yard Encroachment (Rear, Side Min & Side Avg)",
+      "expected_disposition": "CORRECTIONS_REQUIRED",
+      "non_pass_finding_count": 3,
+      "pdf_pages": 4,
+      "raster_degraded": false
+    },
+    {
+      "case_id": "CASE-021",
+      "cohort": "multi_violation",
+      "title": "Front Yard DADU Intrusion & Substandard Building Separation",
+      "expected_disposition": "CORRECTIONS_REQUIRED",
+      "non_pass_finding_count": 2,
+      "pdf_pages": 4,
+      "raster_degraded": false
+    },
+    {
+      "case_id": "CASE-022",
+      "cohort": "multi_violation",
+      "title": "Incomplete Submittal: Missing Elevations, Missing Scale/North & Unsigned Form",
+      "expected_disposition": "CORRECTIONS_REQUIRED",
+      "non_pass_finding_count": 4,
+      "pdf_pages": 3,
+      "raster_degraded": false
+    },
+    {
+      "case_id": "CASE-023",
+      "cohort": "multi_violation",
+      "title": "Garage Exclusion Cap Overflow + Excessive Base Wall Height",
+      "expected_disposition": "CORRECTIONS_REQUIRED",
+      "non_pass_finding_count": 2,
+      "pdf_pages": 4,
+      "raster_degraded": false
+    },
+    {
+      "case_id": "CASE-024",
+      "cohort": "edge_escalation",
+      "title": "Form-vs-Plan Discrepancy Concealing Height & Setback Violations",
+      "expected_disposition": "NEEDS_HUMAN_JUDGMENT",
+      "non_pass_finding_count": 3,
+      "pdf_pages": 4,
+      "raster_degraded": false
+    },
+    {
+      "case_id": "CASE-025",
+      "cohort": "edge_escalation",
+      "title": "Pre-Existing 1948 Nonconforming Garage Conversion Waiver",
+      "expected_disposition": "NEEDS_HUMAN_JUDGMENT",
+      "non_pass_finding_count": 2,
+      "pdf_pages": 4,
+      "raster_degraded": false
+    },
+    {
+      "case_id": "CASE-026",
+      "cohort": "edge_escalation",
+      "title": "Steep-Slope ECA, Tier 2 Exceptional Tree & Sloped Grade Ambiguity",
+      "expected_disposition": "NEEDS_HUMAN_JUDGMENT",
+      "non_pass_finding_count": 2,
+      "pdf_pages": 4,
+      "raster_degraded": false
+    },
+    {
+      "case_id": "CASE-027",
+      "cohort": "edge_escalation",
+      "title": "Historic Landmark District & Urban Shoreline Overlay",
+      "expected_disposition": "NEEDS_HUMAN_JUDGMENT",
+      "non_pass_finding_count": 1,
+      "pdf_pages": 4,
+      "raster_degraded": false
+    },
+    {
+      "case_id": "CASE-028",
+      "cohort": "edge_escalation",
+      "title": "Illegible Low-DPI Blurred Raster Scan Site Plan",
+      "expected_disposition": "NEEDS_HUMAN_JUDGMENT",
+      "non_pass_finding_count": 8,
+      "pdf_pages": 4,
+      "raster_degraded": true
+    }
+  ]
+}
