@@ -12,6 +12,7 @@ An agentic AI copilot for municipal building permit review (inspired by YC's *AI
 
 ## Documentation
 - **[Product Requirements Document (PRD.md)](./PRD.md)** — Full product vision, v1.0 scope, agentic workflow, data schemas, evaluation benchmark (25–30 test applications), and 5-week roadmap.
+- **[Pilot Readiness & Benchmark Calibration Report (docs/PILOT_READINESS_REPORT.md)](./docs/PILOT_READINESS_REPORT.md)** — Complete benchmark scorecard, DPI/boundary calibration analysis, safety guardrails, and 3-minute live demo script.
 
 ## Quick Start (Phase 0 Benchmark & Evaluation)
 
@@ -36,7 +37,12 @@ uv run permit-run-benchmark
 # 6. Review a single permit package and print the drafted Correction Letter
 uv run permit-review --case-dir benchmarks/seattle_wa_dadu_v1/cases/CASE-024
 
-# 7. Run unit, pipeline, API & dataset integrity tests
+# 7. Compare Cycle #1 vs. Cycle #2 revised permit submittals
+uv run permit-diff \
+  --cycle1-dir benchmarks/seattle_wa_dadu_v1/cases/CASE-009 \
+  --cycle2-dir benchmarks/seattle_wa_dadu_v1/cases/CASE-001
+
+# 8. Run unit, pipeline, API, calibration & dataset integrity tests
 uv run pytest -v
 ```
 
@@ -73,4 +79,4 @@ Open **http://localhost:3000** to inspect the triage queue, upload new PDF permi
 - [x] Phase 0: Seattle WA Detached ADU Code Pack (`code_packs/seattle_wa_dadu_2026/`) & 28-application PDF evaluation benchmark (`benchmarks/seattle_wa_dadu_v1/`)
 - [x] Phase 1: Hybrid vector/zoomed-crop extraction pipeline, deterministic Python rule engine, Hybrid RAG + citation gate, Plan-Act-Observe orchestrator & correction letter generator
 - [x] Phase 2: Human-in-the-Loop reviewer dashboard (`web/`), FastAPI backend, trigger-protected immutable SQLite audit store, escalation resolution & `.pdf`/`.docx`/`.md` correction letter exporter
-- [ ] Phase 3: Calibration, stress testing & pilot demo
+- [x] Phase 3: Architectural notation & DPI/boundary calibration suite, Cycle-2 Resubmission Diffing (`permit-diff` + UI), Time-Saved ROI & Bottleneck Analytics Dashboard (`/analytics`), and Pilot Readiness Report (`docs/PILOT_READINESS_REPORT.md`)
