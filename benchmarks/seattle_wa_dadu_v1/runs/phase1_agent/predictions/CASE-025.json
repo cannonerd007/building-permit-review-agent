@@ -1,0 +1,708 @@
+{
+  "application_id": "CASE-025",
+  "jurisdiction": "seattle_wa",
+  "permit_type": "detached_adu",
+  "overall_disposition": "NEEDS_HUMAN_JUDGMENT",
+  "extracted_facts": {
+    "applicant_signed": true,
+    "zoning_district": "NR3",
+    "is_garage_conversion": true,
+    "eca_flag": null,
+    "exceptional_tree_conflict": false,
+    "historic_or_shoreline_overlay": null,
+    "average_grade_method_ambiguous": false,
+    "lot_area_sqft": 6000.0,
+    "existing_house_footprint_sqft": 1500.0,
+    "existing_other_structures_footprint_sqft": 0.0,
+    "proposed_dadu_footprint_sqft": 480.0,
+    "existing_adu_count": 0,
+    "front_setback_ft": 22.0,
+    "rear_setback_ft": 1.5,
+    "side_setback_min_ft": 5.5,
+    "side_setback_avg_ft": 6.0,
+    "building_separation_ft": 12.0,
+    "pedestrian_path_width_ft": 3.5,
+    "off_street_parking_spaces_proposed": 0,
+    "abuts_alley": false,
+    "proposed_dadu_gfa_sqft": 480.0,
+    "attached_garage_sqft": 0.0,
+    "bike_storage_sqft": 0.0,
+    "proposed_base_height_ft": 24.0,
+    "proposed_ridge_height_ft": 24.0,
+    "roof_pitch_rise_per_12": 0.0
+  },
+  "findings": [
+    {
+      "finding_id": "F-001",
+      "rule_id": "COMP_REQUIRED_SHEETS",
+      "category": "COMPLETENESS",
+      "status": "PASS",
+      "severity": "BLOCKING",
+      "summary": "All required architectural sheets (Site Plan, Floor Plan, Elevations) are present.",
+      "calculation_trace": {
+        "tool": "check_completeness_sheets",
+        "required_sheets": [
+          "SITE_PLAN",
+          "FLOOR_PLAN",
+          "ELEVATIONS"
+        ],
+        "detected_sheets": [
+          "COVER_SHEET",
+          "SITE_PLAN",
+          "FLOOR_PLAN",
+          "ELEVATIONS"
+        ],
+        "missing_sheets": []
+      },
+      "citation": {
+        "section_id": "SDCI Tip 103 §1.1",
+        "title": "Required Architectural Drawing Sheets",
+        "excerpt": "A complete building permit plan set for new construction or conversion of a Detached Accessory Dwelling Unit must include, at minimum: Site Plan (SITE_PLAN), Floor Plans (FLOOR_PLAN), and Exterior Elevations (ELEVATIONS).",
+        "corpus_file": "corpus/sdci_tip_103_116a_submittal.md"
+      },
+      "evidence": null,
+      "recommended_action": null,
+      "human_review": {
+        "status": "PENDING",
+        "reviewer_id": null,
+        "override_reason": null
+      }
+    },
+    {
+      "finding_id": "F-002",
+      "rule_id": "COMP_SITE_PLAN_ANNOTATIONS",
+      "category": "COMPLETENESS",
+      "status": "PASS",
+      "severity": "BLOCKING",
+      "summary": "Site Plan legibly displays North arrow, drawing scale, parcel boundaries, and dimensions.",
+      "calculation_trace": {
+        "tool": "check_site_plan_annotations",
+        "has_north_arrow": true,
+        "has_scale": true,
+        "missing_annotations": []
+      },
+      "citation": {
+        "section_id": "SDCI Tip 103 §2.1",
+        "title": "Mandatory Site Plan Annotations & Legibility",
+        "excerpt": "Every submitted SITE_PLAN sheet must legibly display: (1) North Arrow, (2) Drawing Scale, (3) Property Lines & Lot Dimensions with Parcel ID, and (4) Legible Dimension Callouts.",
+        "corpus_file": "corpus/sdci_tip_103_116a_submittal.md"
+      },
+      "evidence": {
+        "source_doc": "plan_set.pdf",
+        "source_page": 2,
+        "bbox": [
+          0.5985,
+          0.0596,
+          0.6662,
+          0.0753
+        ]
+      },
+      "recommended_action": null,
+      "human_review": {
+        "status": "PENDING",
+        "reviewer_id": null,
+        "override_reason": null
+      }
+    },
+    {
+      "finding_id": "F-003",
+      "rule_id": "COMP_APPLICANT_SIGNATURE",
+      "category": "COMPLETENESS",
+      "status": "PASS",
+      "severity": "BLOCKING",
+      "summary": "Application is properly signed and consistent across form and architectural drawings.",
+      "calculation_trace": {
+        "tool": "check_signature",
+        "applicant_signed": true,
+        "discrepancy_count": 0
+      },
+      "citation": {
+        "section_id": "SDCI Tip 116A §1.2",
+        "title": "Application Authorization & Document Consistency",
+        "excerpt": "The permit application intake form must be signed by the legal property owner or authorized agent. Where a material discrepancy exists between the application form and the architectural drawings (> 0.5 ft linear or > 2.0% area), flag ESCALATE.",
+        "corpus_file": "corpus/sdci_tip_103_116a_submittal.md"
+      },
+      "evidence": {
+        "source_doc": "plan_set.pdf",
+        "source_page": 1,
+        "bbox": [
+          0.0606,
+          0.8633,
+          0.5324,
+          0.8835
+        ]
+      },
+      "recommended_action": null,
+      "human_review": {
+        "status": "PENDING",
+        "reviewer_id": null,
+        "override_reason": null
+      }
+    },
+    {
+      "finding_id": "F-004",
+      "rule_id": "ELIG_ZONING_DISTRICT",
+      "category": "ELIGIBILITY",
+      "status": "PASS",
+      "severity": "BLOCKING",
+      "summary": "Parcel zoning 'NR3' permits Detached ADUs outright.",
+      "calculation_trace": {
+        "tool": "check_zoning",
+        "parcel_zone": "NR3",
+        "permitted_zones": [
+          "NR1",
+          "NR2",
+          "NR3",
+          "RSL"
+        ]
+      },
+      "citation": {
+        "section_id": "SMC 23.42.022.A.1",
+        "title": "Permitted Zones for Accessory Dwelling Units",
+        "excerpt": "Accessory dwelling units (ADUs), including Detached Accessory Dwelling Units (DADUs), are permitted outright as an accessory use to a principal residential dwelling unit on any lot located in NR1, NR2, NR3, or RSL zones.",
+        "corpus_file": "corpus/smc_23_42_022_adu.md"
+      },
+      "evidence": {
+        "source_doc": "plan_set.pdf",
+        "source_page": 2,
+        "bbox": [
+          0.0568,
+          0.1937,
+          0.117,
+          0.2103
+        ]
+      },
+      "recommended_action": null,
+      "human_review": {
+        "status": "PENDING",
+        "reviewer_id": null,
+        "override_reason": null
+      }
+    },
+    {
+      "finding_id": "F-005",
+      "rule_id": "ELIG_MAX_ADU_COUNT",
+      "category": "ELIGIBILITY",
+      "status": "PASS",
+      "severity": "BLOCKING",
+      "summary": "Total ADU count (1) complies with the 2-ADU maximum.",
+      "calculation_trace": {
+        "tool": "check_adu_count",
+        "existing_adu_count": 0,
+        "proposed_total_adus": 1,
+        "max_total_adus": 2
+      },
+      "citation": {
+        "section_id": "SMC 23.42.022.A.2",
+        "title": "Maximum Number of Accessory Dwelling Units per Lot",
+        "excerpt": "Up to two (2) accessory dwelling units (any combination of attached or detached ADUs) are permitted on a lot in Neighborhood Residential (NR1, NR2, NR3) and RSL zones.",
+        "corpus_file": "corpus/smc_23_42_022_adu.md"
+      },
+      "evidence": {
+        "source_doc": "plan_set.pdf",
+        "source_page": 2,
+        "bbox": [
+          0.0568,
+          0.3448,
+          0.1768,
+          0.3615
+        ]
+      },
+      "recommended_action": null,
+      "human_review": {
+        "status": "PENDING",
+        "reviewer_id": null,
+        "override_reason": null
+      }
+    },
+    {
+      "finding_id": "F-006",
+      "rule_id": "AREA_MAX_GFA",
+      "category": "FLOOR_AREA",
+      "status": "PASS",
+      "severity": "BLOCKING",
+      "summary": "Chargeable DADU GFA of 480.0 sq ft is within the 1,000.0 sq ft limit.",
+      "calculation_trace": {
+        "tool": "calc_chargeable_gfa",
+        "formula": "total_gfa_sqft - min(garage_sqft, 250) - min(bike_sqft, 35)",
+        "total_gfa_sqft": 480.0,
+        "attached_garage_sqft": 0.0,
+        "applied_garage_exclusion_sqft": 0.0,
+        "bike_storage_sqft": 0.0,
+        "applied_bike_exclusion_sqft": 0.0,
+        "chargeable_gfa_sqft": 480.0,
+        "max_chargeable_gfa_sqft": 1000.0,
+        "margin_sqft": 520.0,
+        "verdict": "PASS"
+      },
+      "citation": {
+        "section_id": "SMC 23.42.022.B.1",
+        "title": "Maximum Gross Floor Area (GFA) and Exclusions",
+        "excerpt": "The chargeable gross floor area of an individual Detached Accessory Dwelling Unit (DADU) shall not exceed 1,000 square feet, excluding up to 250 sq ft of attached garage and up to 35 sq ft of dedicated bicycle storage.",
+        "corpus_file": "corpus/smc_23_42_022_adu.md"
+      },
+      "evidence": {
+        "source_doc": "plan_set.pdf",
+        "source_page": 3,
+        "bbox": [
+          0.0947,
+          0.7955,
+          0.5021,
+          0.8146
+        ]
+      },
+      "recommended_action": null,
+      "human_review": {
+        "status": "PENDING",
+        "reviewer_id": null,
+        "override_reason": null
+      }
+    },
+    {
+      "finding_id": "F-007",
+      "rule_id": "COV_MAX_LOT_COVERAGE",
+      "category": "LOT_COVERAGE",
+      "status": "PASS",
+      "severity": "BLOCKING",
+      "summary": "Total lot coverage of 33.0% complies with the 50.0% limit.",
+      "calculation_trace": {
+        "tool": "calc_lot_coverage",
+        "formula": "(sum(footprints_sqft) / lot_area_sqft) * 100",
+        "footprints_sqft": [
+          1500.0,
+          0.0,
+          480.0
+        ],
+        "total_footprint_sqft": 1980.0,
+        "lot_area_sqft": 6000.0,
+        "computed_coverage_pct": 33.0,
+        "max_allowed_pct": 50.0,
+        "margin_pct": 17.0,
+        "verdict": "PASS"
+      },
+      "citation": {
+        "section_id": "SMC 23.44.010.A",
+        "title": "Lot Coverage Limits in Neighborhood Residential Zones",
+        "excerpt": "In Neighborhood Residential zones (NR1, NR2, and NR3), the combined footprint of all principal and accessory structures on a lot shall not exceed 50.0 percent (50%) of the total lot area.",
+        "corpus_file": "corpus/smc_23_44_nr_standards.md"
+      },
+      "evidence": {
+        "source_doc": "plan_set.pdf",
+        "source_page": 2,
+        "bbox": [
+          0.0568,
+          0.3146,
+          0.2121,
+          0.3312
+        ]
+      },
+      "recommended_action": null,
+      "human_review": {
+        "status": "PENDING",
+        "reviewer_id": null,
+        "override_reason": null
+      }
+    },
+    {
+      "finding_id": "F-008",
+      "rule_id": "HEIGHT_MAX_LIMIT",
+      "category": "HEIGHT",
+      "status": "PASS",
+      "severity": "BLOCKING",
+      "summary": "Base height (24.0 ft) and ridge height (24.0 ft at 0.0:12 pitch) comply with the 32.0 ft limit.",
+      "calculation_trace": {
+        "tool": "check_height_limits",
+        "base_height_ft": 24.0,
+        "max_base_height_ft": 32.0,
+        "base_margin_ft": 8.0,
+        "ridge_height_ft": 24.0,
+        "roof_pitch_rise_per_12": 0.0,
+        "qualifies_for_pitched_roof_bonus": false,
+        "max_allowed_ridge_ft": 32.0,
+        "ridge_margin_ft": 8.0,
+        "verdict": "PASS"
+      },
+      "citation": {
+        "section_id": "SMC 23.44.012.A",
+        "title": "Structure Height Limits and Pitched Roof Allowance",
+        "excerpt": "Maximum Base Structure Height is 32.0 feet. Where all parts of the roof above 32.0 feet are pitched at not less than 4:12, the ridge may extend up to 37.0 feet.",
+        "corpus_file": "corpus/smc_23_44_nr_standards.md"
+      },
+      "evidence": {
+        "source_doc": "plan_set.pdf",
+        "source_page": 4,
+        "bbox": [
+          0.6061,
+          0.594,
+          0.7355,
+          0.6109
+        ]
+      },
+      "recommended_action": null,
+      "human_review": {
+        "status": "PENDING",
+        "reviewer_id": null,
+        "override_reason": null
+      }
+    },
+    {
+      "finding_id": "F-009",
+      "rule_id": "SETBACK_FRONT",
+      "category": "SETBACKS",
+      "status": "PASS",
+      "severity": "BLOCKING",
+      "summary": "Proposed front clearance of 22.0 ft meets the 15.0 ft minimum requirement.",
+      "calculation_trace": {
+        "tool": "check_setback",
+        "side": "front",
+        "actual_ft": 22.0,
+        "required_ft": 15.0,
+        "margin_ft": 7.0,
+        "exception_applied": null,
+        "verdict": "PASS"
+      },
+      "citation": {
+        "section_id": "SMC 23.44.014.A",
+        "title": "Front Yard Setback Requirements",
+        "excerpt": "Standard Front Setback is 15.0 feet minimum on lots containing 1 or 2 total dwelling units, reduced to 10.0 feet minimum on lots containing 3 or more total dwelling units.",
+        "corpus_file": "corpus/smc_23_44_nr_standards.md"
+      },
+      "evidence": {
+        "source_doc": "plan_set.pdf",
+        "source_page": 2,
+        "bbox": [
+          0.0568,
+          0.4355,
+          0.1726,
+          0.4521
+        ]
+      },
+      "recommended_action": null,
+      "human_review": {
+        "status": "PENDING",
+        "reviewer_id": null,
+        "override_reason": null
+      }
+    },
+    {
+      "finding_id": "F-010",
+      "rule_id": "SETBACK_REAR",
+      "category": "SETBACKS",
+      "status": "ESCALATE",
+      "severity": "BLOCKING",
+      "summary": "Existing conversion structure rear setback (1.5 ft < 5.0 ft standard) requires discretionary planner verification of legal nonconforming status under SMC 23.42.022.C.",
+      "calculation_trace": {
+        "tool": "check_setback",
+        "side": "rear",
+        "actual_ft": 1.5,
+        "required_ft": 5.0,
+        "margin_ft": -3.5,
+        "exception_applied": null,
+        "verdict": "FAIL",
+        "is_garage_conversion": true
+      },
+      "citation": {
+        "section_id": "SMC 23.44.014.B",
+        "title": "Rear Yard Setback and Alley Exception",
+        "excerpt": "Standard Rear Setback is 5.0 feet minimum where the rear lot line abuts another parcel, or 0.0 feet minimum where the rear lot line directly abuts a dedicated public alley.",
+        "corpus_file": "corpus/smc_23_44_nr_standards.md"
+      },
+      "evidence": {
+        "source_doc": "plan_set.pdf",
+        "source_page": 2,
+        "bbox": [
+          0.0568,
+          0.4658,
+          0.1612,
+          0.4824
+        ]
+      },
+      "recommended_action": "Escalate to Land Use Planner to verify historic building permit records for nonconforming yard waiver.",
+      "human_review": {
+        "status": "PENDING",
+        "reviewer_id": null,
+        "override_reason": null
+      }
+    },
+    {
+      "finding_id": "F-011",
+      "rule_id": "SETBACK_SIDE_MIN",
+      "category": "SETBACKS",
+      "status": "PASS",
+      "severity": "BLOCKING",
+      "summary": "Proposed side_min clearance of 5.5 ft meets the 3.0 ft minimum requirement.",
+      "calculation_trace": {
+        "tool": "check_setback",
+        "side": "side_min",
+        "actual_ft": 5.5,
+        "required_ft": 3.0,
+        "margin_ft": 2.5,
+        "exception_applied": null,
+        "verdict": "PASS"
+      },
+      "citation": {
+        "section_id": "SMC 23.44.014.C.1",
+        "title": "Minimum Side Yard Setback (Point Clearance)",
+        "excerpt": "Along interior side property lines in NR1, NR2, and NR3 zones, no portion of a Detached Accessory Dwelling Unit wall shall be located closer than 3.0 feet to any side lot line.",
+        "corpus_file": "corpus/smc_23_44_nr_standards.md"
+      },
+      "evidence": {
+        "source_doc": "plan_set.pdf",
+        "source_page": 2,
+        "bbox": [
+          0.0568,
+          0.496,
+          0.1768,
+          0.5126
+        ]
+      },
+      "recommended_action": null,
+      "human_review": {
+        "status": "PENDING",
+        "reviewer_id": null,
+        "override_reason": null
+      }
+    },
+    {
+      "finding_id": "F-012",
+      "rule_id": "SETBACK_SIDE_AVG",
+      "category": "SETBACKS",
+      "status": "PASS",
+      "severity": "BLOCKING",
+      "summary": "Proposed side_avg clearance of 6.0 ft meets the 5.0 ft minimum requirement.",
+      "calculation_trace": {
+        "tool": "check_setback",
+        "side": "side_avg",
+        "actual_ft": 6.0,
+        "required_ft": 5.0,
+        "margin_ft": 1.0,
+        "exception_applied": null,
+        "verdict": "PASS"
+      },
+      "citation": {
+        "section_id": "SMC 23.44.014.C.2",
+        "title": "Average Side Yard Setback",
+        "excerpt": "Along interior side property lines in NR1, NR2, and NR3 zones, a Detached Accessory Dwelling Unit shall maintain an average side yard setback of at least 5.0 feet.",
+        "corpus_file": "corpus/smc_23_44_nr_standards.md"
+      },
+      "evidence": {
+        "source_doc": "plan_set.pdf",
+        "source_page": 2,
+        "bbox": [
+          0.0568,
+          0.5262,
+          0.1794,
+          0.5428
+        ]
+      },
+      "recommended_action": null,
+      "human_review": {
+        "status": "PENDING",
+        "reviewer_id": null,
+        "override_reason": null
+      }
+    },
+    {
+      "finding_id": "F-013",
+      "rule_id": "SETBACK_BUILDING_SEPARATION",
+      "category": "SETBACKS",
+      "status": "PASS",
+      "severity": "BLOCKING",
+      "summary": "Proposed building_separation clearance of 12.0 ft meets the 5.0 ft minimum requirement.",
+      "calculation_trace": {
+        "tool": "check_setback",
+        "side": "building_separation",
+        "actual_ft": 12.0,
+        "required_ft": 5.0,
+        "margin_ft": 7.0,
+        "exception_applied": null,
+        "verdict": "PASS"
+      },
+      "citation": {
+        "section_id": "SMC 23.44.014.D",
+        "title": "Minimum Separation Between Principal and Accessory Buildings",
+        "excerpt": "A Detached Accessory Dwelling Unit shall maintain a minimum unobstructed horizontal separation of 5.0 feet between its exterior walls and the exterior walls of the principal residential structure.",
+        "corpus_file": "corpus/smc_23_44_nr_standards.md"
+      },
+      "evidence": {
+        "source_doc": "plan_set.pdf",
+        "source_page": 2,
+        "bbox": [
+          0.0568,
+          0.5564,
+          0.1825,
+          0.5731
+        ]
+      },
+      "recommended_action": null,
+      "human_review": {
+        "status": "PENDING",
+        "reviewer_id": null,
+        "override_reason": null
+      }
+    },
+    {
+      "finding_id": "F-014",
+      "rule_id": "ACCESS_PEDESTRIAN_PATH",
+      "category": "SITE_ACCESS",
+      "status": "PASS",
+      "severity": "BLOCKING",
+      "summary": "Pedestrian access pathway width (3.5 ft) meets the 3.0 ft minimum.",
+      "calculation_trace": {
+        "tool": "check_setback",
+        "side": "pedestrian_access_path",
+        "actual_ft": 3.5,
+        "required_ft": 3.0,
+        "margin_ft": 0.5,
+        "exception_applied": null,
+        "verdict": "PASS"
+      },
+      "citation": {
+        "section_id": "SDCI Tip 116A §3.1",
+        "title": "Pedestrian & Emergency Responder Access Pathway",
+        "excerpt": "Every Detached Accessory Dwelling Unit must be served by a continuous, unobstructed exterior pedestrian access pathway with a minimum clear horizontal width of 3.0 feet.",
+        "corpus_file": "corpus/smc_23_54_parking_access.md"
+      },
+      "evidence": {
+        "source_doc": "plan_set.pdf",
+        "source_page": 2,
+        "bbox": [
+          0.0568,
+          0.5867,
+          0.1762,
+          0.6033
+        ]
+      },
+      "recommended_action": null,
+      "human_review": {
+        "status": "PENDING",
+        "reviewer_id": null,
+        "override_reason": null
+      }
+    },
+    {
+      "finding_id": "F-015",
+      "rule_id": "PARKING_OFF_STREET",
+      "category": "PARKING",
+      "status": "PASS",
+      "severity": "INFO",
+      "summary": "Off-street parking compliant (0 spaces proposed; 0 spaces required citywide under SMC 23.54.015.K).",
+      "calculation_trace": {
+        "tool": "check_parking",
+        "proposed_spaces": 0,
+        "required_spaces": 0,
+        "verdict": "PASS"
+      },
+      "citation": {
+        "section_id": "SMC 23.54.015.K",
+        "title": "Off-Street Parking Requirements for Accessory Dwelling Units",
+        "excerpt": "Pursuant to SMC 23.54.015 and SMC 23.42.022, zero (0) off-street motor vehicle parking spaces are required for Attached or Detached Accessory Dwelling Units citywide.",
+        "corpus_file": "corpus/smc_23_54_parking_access.md"
+      },
+      "evidence": {
+        "source_doc": "plan_set.pdf",
+        "source_page": 2,
+        "bbox": [
+          0.0568,
+          0.6169,
+          0.211,
+          0.6335
+        ]
+      },
+      "recommended_action": null,
+      "human_review": {
+        "status": "PENDING",
+        "reviewer_id": null,
+        "override_reason": null
+      }
+    },
+    {
+      "finding_id": "F-016",
+      "rule_id": "ESC_CONVERSION_WAIVER",
+      "category": "OVERLAY_DISCRETIONARY",
+      "status": "ESCALATE",
+      "severity": "BLOCKING",
+      "summary": "Application proposes converting a pre-existing detached garage/accessory structure into a DADU; requires human Land Use Planner verification of legal establishment and fire-separation waivers.",
+      "calculation_trace": {
+        "tool": "check_conversion_waiver",
+        "is_garage_conversion": true
+      },
+      "citation": {
+        "section_id": "SMC 23.42.022.C",
+        "title": "Conversion of Pre-Existing Accessory Structures",
+        "excerpt": "Any application claiming a pre-existing structure conversion waiver must undergo discretionary Land Use Planner verification of historic permit records and life-safety wall-rating compliance (ESCALATE).",
+        "corpus_file": "corpus/smc_23_42_022_adu.md"
+      },
+      "evidence": {
+        "source_doc": "plan_set.pdf",
+        "source_page": 2,
+        "bbox": [
+          0.0568,
+          0.4053,
+          0.2609,
+          0.4219
+        ]
+      },
+      "recommended_action": "Route to Land Use Planner to verify historic permit establishment records under SMC 23.42.022.C.",
+      "human_review": {
+        "status": "PENDING",
+        "reviewer_id": null,
+        "override_reason": null
+      }
+    },
+    {
+      "finding_id": "F-017",
+      "rule_id": "ESC_CRITICAL_AREAS_TREES",
+      "category": "OVERLAY_DISCRETIONARY",
+      "status": "PASS",
+      "severity": "BLOCKING",
+      "summary": "No Environmentally Critical Areas (ECA) or Exceptional Tree conflicts disclosed.",
+      "calculation_trace": {
+        "tool": "check_eca_and_trees",
+        "eca_flag": null,
+        "exceptional_tree_conflict": false
+      },
+      "citation": {
+        "section_id": "SMC 25.09.012 & SMC 25.11.060",
+        "title": "Environmentally Critical Areas (ECA) and Exceptional Tree Protection",
+        "excerpt": "Automated zoning screening must escalate (ESCALATE) any application with an active ECA designation or encroachment into a Tier 1 Heritage Tree or Tier 2 Exceptional Tree protection area.",
+        "corpus_file": "corpus/smc_25_09_25_11_overlays_trees.md"
+      },
+      "evidence": null,
+      "recommended_action": null,
+      "human_review": {
+        "status": "PENDING",
+        "reviewer_id": null,
+        "override_reason": null
+      }
+    },
+    {
+      "finding_id": "F-018",
+      "rule_id": "ESC_HISTORIC_SHORELINE_OVERLAY",
+      "category": "OVERLAY_DISCRETIONARY",
+      "status": "PASS",
+      "severity": "BLOCKING",
+      "summary": "No Shoreline District or Historic/Landmark District overlay applies.",
+      "calculation_trace": {
+        "tool": "check_historic_shoreline_overlay",
+        "overlay": null
+      },
+      "citation": {
+        "section_id": "SMC 23.60A.012 & SMC 25.12.350",
+        "title": "Shoreline District and Historic / Landmark Overlays",
+        "excerpt": "Any parcel located within a Shoreline District overlay or designated Landmark / Historic District requires discretionary review and Certificate of Approval or Shoreline Exemption (ESCALATE).",
+        "corpus_file": "corpus/smc_25_09_25_11_overlays_trees.md"
+      },
+      "evidence": null,
+      "recommended_action": null,
+      "human_review": {
+        "status": "PENDING",
+        "reviewer_id": null,
+        "override_reason": null
+      }
+    }
+  ],
+  "correction_letter_markdown": "> **AI-Assisted Pre-Check — Not an Official Permit Determination**  \n> *This draft review requires verification and sign-off by an authorized City of Seattle SDCI Plan Examiner prior to issuance.*\n\n# CITY OF SEATTLE — DEPARTMENT OF CONSTRUCTION & INSPECTIONS (SDCI)\n## PLAN REVIEW CORRECTION & COMPLETENESS LETTER\n\n| Field | Submittal Detail |\n| :--- | :--- |\n| **Application ID** | `CASE-025` |\n| **Project Address** | 2216 N 58th St, Seattle, WA 98103 |\n| **Parcel APN** | `387600-0190` |\n| **Zoning District** | `NR3` |\n| **Permit Type** | Detached Accessory Dwelling Unit (DADU) |\n| **Applicant** | Cascade Backyard Homes LLC |\n| **Review Cycle / Date** | Cycle #1 — 2026-12-18 |\n| **Review Status** | **`NEEDS_HUMAN_JUDGMENT`** |\n\n---\n\n## 1. Executive Summary\n\nSDCI initial zoning and submittal screening evaluated **18** applicable standards under Seattle Municipal Code (SMC) Title 23/25 and SDCI Submittal Tips:\n- **Code Violations Requiring Revision (`FAIL`):** 0\n- **Incomplete Submittal Items (`MISSING_INFO`):** 0\n- **Items Routed for Specialist / Planner Verification:** 2\n- **Standards Verified Compliant (`PASS`):** 16\n\n## 2. Required Applicant Corrections\n\nNo automated dimensional violations or completeness omissions were identified on the legible drawing sheets.\n\n## 3. Items Pending City Plan Examiner / Specialist Verification\n\nPlease note that **2** item(s) on this application involve discretionary overlays, historic/environmental verification, document discrepancies, or scan-legibility checks and have been routed directly to a human SDCI Plan Examiner prior to final determination.\n\n---\n*Prepared by SDCI Building Permit Review Copilot — Pending Human Plan Examiner Sign-Off.*\n",
+  "latency_seconds": 0.0175,
+  "cost_usd": 0.0
+}

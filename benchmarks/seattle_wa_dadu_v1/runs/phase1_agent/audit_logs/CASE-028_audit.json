@@ -1,0 +1,189 @@
+{
+  "application_id": "CASE-028",
+  "code_pack_version": "2026.1.0",
+  "overall_disposition": "NEEDS_HUMAN_JUDGMENT",
+  "latency_seconds": 0.0888,
+  "step_count": 7,
+  "events": [
+    {
+      "step_number": 1,
+      "state": "PLAN",
+      "tool_name": "build_verification_plan",
+      "timestamp_utc": "2026-12-18T10:00:47.161807+00:00",
+      "duration_ms": 0.0,
+      "summary": "Planned 18 code checks for detached_adu in zone 'NR3' (seattle_wa_dadu_2026 v2026.1.0).",
+      "details": {
+        "code_pack_id": "seattle_wa_dadu_2026",
+        "code_pack_version": "2026.1.0",
+        "planned_rules": [
+          "COMP_REQUIRED_SHEETS",
+          "COMP_SITE_PLAN_ANNOTATIONS",
+          "COMP_APPLICANT_SIGNATURE",
+          "ELIG_ZONING_DISTRICT",
+          "ELIG_MAX_ADU_COUNT",
+          "AREA_MAX_GFA",
+          "COV_MAX_LOT_COVERAGE",
+          "HEIGHT_MAX_LIMIT",
+          "SETBACK_FRONT",
+          "SETBACK_REAR",
+          "SETBACK_SIDE_MIN",
+          "SETBACK_SIDE_AVG",
+          "SETBACK_BUILDING_SEPARATION",
+          "ACCESS_PEDESTRIAN_PATH",
+          "PARKING_OFF_STREET",
+          "ESC_CONVERSION_WAIVER",
+          "ESC_CRITICAL_AREAS_TREES",
+          "ESC_HISTORIC_SHORELINE_OVERLAY"
+        ]
+      }
+    },
+    {
+      "step_number": 2,
+      "state": "ACT_EXTRACT_PASS1",
+      "tool_name": "HybridPlanExtractor.extract_pass1_vector",
+      "timestamp_utc": "2026-12-18T10:00:47.173019+00:00",
+      "duration_ms": 11.21,
+      "summary": "Classified 4 PDF pages (['COVER_SHEET', 'SITE_PLAN', 'FLOOR_PLAN', 'ELEVATIONS']) and extracted 14 initial facts.",
+      "details": {
+        "sheets": [
+          {
+            "page": 1,
+            "type": "COVER_SHEET",
+            "raster_only": false,
+            "effective_dpi": null
+          },
+          {
+            "page": 2,
+            "type": "SITE_PLAN",
+            "raster_only": true,
+            "effective_dpi": 42.0
+          },
+          {
+            "page": 3,
+            "type": "FLOOR_PLAN",
+            "raster_only": false,
+            "effective_dpi": null
+          },
+          {
+            "page": 4,
+            "type": "ELEVATIONS",
+            "raster_only": false,
+            "effective_dpi": null
+          }
+        ],
+        "extracted_fact_count": 14,
+        "discrepancies_found": 0
+      }
+    },
+    {
+      "step_number": 3,
+      "state": "OBSERVE_EXTRACTION",
+      "tool_name": "evaluate_extraction_confidence",
+      "timestamp_utc": "2026-12-18T10:00:47.173026+00:00",
+      "duration_ms": 0.01,
+      "summary": "Triggering zoomed 300-DPI crop re-inspection (SITE_PLAN (page 2) raster_only=True, missing/low-conf fields=['lot_area_sqft', 'existing_house_footprint_sqft', 'existing_other_structures_footprint_sqft', 'existing_adu_count', 'front_setback_ft', 'rear_setback_ft', 'side_setback_min_ft', 'side_setback_avg_ft', 'building_separation_ft', 'pedestrian_path_width_ft', 'off_street_parking_spaces_proposed', 'abuts_alley'])",
+      "details": {
+        "needs_reinspection": true,
+        "reasons": [
+          "SITE_PLAN (page 2) raster_only=True, missing/low-conf fields=['lot_area_sqft', 'existing_house_footprint_sqft', 'existing_other_structures_footprint_sqft', 'existing_adu_count', 'front_setback_ft', 'rear_setback_ft', 'side_setback_min_ft', 'side_setback_avg_ft', 'building_separation_ft', 'pedestrian_path_width_ft', 'off_street_parking_spaces_proposed', 'abuts_alley']"
+        ]
+      }
+    },
+    {
+      "step_number": 4,
+      "state": "ACT_REINSPECT_ZOOMED_CROPS",
+      "tool_name": "HybridPlanExtractor.reinspect_missing_or_low_confidence",
+      "timestamp_utc": "2026-12-18T10:00:47.247684+00:00",
+      "duration_ms": 74.66,
+      "summary": "Inspected 2 zoomed 300-DPI crop(s); legibility=[False, False].",
+      "details": {
+        "crops": [
+          {
+            "page": 2,
+            "bbox": [
+              0.04,
+              0.1,
+              0.32,
+              0.72
+            ],
+            "legibility_score": 0.088,
+            "is_legible": false,
+            "backend": "local_legibility_gate",
+            "note": "Crop failed legibility threshold (0.09 < 0.65): low source scan resolution (42 DPI < 150 DPI minimum)"
+          },
+          {
+            "page": 2,
+            "bbox": [
+              0.33,
+              0.13,
+              0.74,
+              0.9
+            ],
+            "legibility_score": 0.075,
+            "is_legible": false,
+            "backend": "local_legibility_gate",
+            "note": "Crop failed legibility threshold (0.07 < 0.65): low source scan resolution (42 DPI < 150 DPI minimum); blurred linework/text (Laplacian var=139.8)"
+          }
+        ]
+      }
+    },
+    {
+      "step_number": 5,
+      "state": "ACT_RETRIEVE_CODE",
+      "tool_name": "HybridCodeRetriever.retrieve_for_rule",
+      "timestamp_utc": "2026-12-18T10:00:47.250471+00:00",
+      "duration_ms": 2.78,
+      "summary": "Retrieved and grounded 18 authoritative SMC/SDCI code sections.",
+      "details": {
+        "retrieved_sections": [
+          "SDCI Tip 103 \u00a71.1",
+          "SDCI Tip 103 \u00a72.1",
+          "SDCI Tip 116A \u00a71.2",
+          "SDCI Tip 116A \u00a73.1",
+          "SMC 23.42.022.A.1",
+          "SMC 23.42.022.A.2",
+          "SMC 23.42.022.B.1",
+          "SMC 23.42.022.C",
+          "SMC 23.44.010.A",
+          "SMC 23.44.012.A",
+          "SMC 23.44.014.A",
+          "SMC 23.44.014.B",
+          "SMC 23.44.014.C.1",
+          "SMC 23.44.014.C.2",
+          "SMC 23.44.014.D",
+          "SMC 23.54.015.K",
+          "SMC 23.60A.012 & SMC 25.12.350",
+          "SMC 25.09.012 & SMC 25.11.060"
+        ],
+        "contextual_queries": []
+      }
+    },
+    {
+      "step_number": 6,
+      "state": "ACT_VERIFY_COMPLIANCE",
+      "tool_name": "DeterministicRuleEngine.evaluate_all + validate_finding_citations",
+      "timestamp_utc": "2026-12-18T10:00:47.250568+00:00",
+      "duration_ms": 0.09,
+      "summary": "Evaluated 18 rules deterministically ({'PASS': 10, 'ESCALATE': 8}); 100% citations validated.",
+      "details": {
+        "status_counts": {
+          "PASS": 10,
+          "ESCALATE": 8
+        }
+      }
+    },
+    {
+      "step_number": 7,
+      "state": "SYNTHESIZE_OUTPUT",
+      "tool_name": "generate_correction_letter",
+      "timestamp_utc": "2026-12-18T10:00:47.250609+00:00",
+      "duration_ms": 0.04,
+      "summary": "Synthesized ReviewOutput (NEEDS_HUMAN_JUDGMENT) and Correction Letter in 0.089s.",
+      "details": {
+        "overall_disposition": "NEEDS_HUMAN_JUDGMENT",
+        "letter_chars": 1706,
+        "total_latency_seconds": 0.0888
+      }
+    }
+  ]
+}

@@ -1,0 +1,150 @@
+{
+  "application_id": "CASE-002",
+  "code_pack_version": "2026.1.0",
+  "overall_disposition": "READY_FOR_VERIFICATION",
+  "latency_seconds": 0.0177,
+  "step_count": 6,
+  "events": [
+    {
+      "step_number": 1,
+      "state": "PLAN",
+      "tool_name": "build_verification_plan",
+      "timestamp_utc": "2026-12-18T10:00:46.694820+00:00",
+      "duration_ms": 0.0,
+      "summary": "Planned 18 code checks for detached_adu in zone 'NR2' (seattle_wa_dadu_2026 v2026.1.0).",
+      "details": {
+        "code_pack_id": "seattle_wa_dadu_2026",
+        "code_pack_version": "2026.1.0",
+        "planned_rules": [
+          "COMP_REQUIRED_SHEETS",
+          "COMP_SITE_PLAN_ANNOTATIONS",
+          "COMP_APPLICANT_SIGNATURE",
+          "ELIG_ZONING_DISTRICT",
+          "ELIG_MAX_ADU_COUNT",
+          "AREA_MAX_GFA",
+          "COV_MAX_LOT_COVERAGE",
+          "HEIGHT_MAX_LIMIT",
+          "SETBACK_FRONT",
+          "SETBACK_REAR",
+          "SETBACK_SIDE_MIN",
+          "SETBACK_SIDE_AVG",
+          "SETBACK_BUILDING_SEPARATION",
+          "ACCESS_PEDESTRIAN_PATH",
+          "PARKING_OFF_STREET",
+          "ESC_CONVERSION_WAIVER",
+          "ESC_CRITICAL_AREAS_TREES",
+          "ESC_HISTORIC_SHORELINE_OVERLAY"
+        ]
+      }
+    },
+    {
+      "step_number": 2,
+      "state": "ACT_EXTRACT_PASS1",
+      "tool_name": "HybridPlanExtractor.extract_pass1_vector",
+      "timestamp_utc": "2026-12-18T10:00:46.709842+00:00",
+      "duration_ms": 15.02,
+      "summary": "Classified 4 PDF pages (['COVER_SHEET', 'SITE_PLAN', 'FLOOR_PLAN', 'ELEVATIONS']) and extracted 28 initial facts.",
+      "details": {
+        "sheets": [
+          {
+            "page": 1,
+            "type": "COVER_SHEET",
+            "raster_only": false,
+            "effective_dpi": null
+          },
+          {
+            "page": 2,
+            "type": "SITE_PLAN",
+            "raster_only": false,
+            "effective_dpi": null
+          },
+          {
+            "page": 3,
+            "type": "FLOOR_PLAN",
+            "raster_only": false,
+            "effective_dpi": null
+          },
+          {
+            "page": 4,
+            "type": "ELEVATIONS",
+            "raster_only": false,
+            "effective_dpi": null
+          }
+        ],
+        "extracted_fact_count": 28,
+        "discrepancies_found": 0
+      }
+    },
+    {
+      "step_number": 3,
+      "state": "OBSERVE_EXTRACTION",
+      "tool_name": "evaluate_extraction_confidence",
+      "timestamp_utc": "2026-12-18T10:00:46.709847+00:00",
+      "duration_ms": 0.0,
+      "summary": "All present sheets yielded high-confidence vector extractions; no zoomed crop retry required.",
+      "details": {
+        "needs_reinspection": false,
+        "reasons": []
+      }
+    },
+    {
+      "step_number": 4,
+      "state": "ACT_RETRIEVE_CODE",
+      "tool_name": "HybridCodeRetriever.retrieve_for_rule",
+      "timestamp_utc": "2026-12-18T10:00:46.712451+00:00",
+      "duration_ms": 2.6,
+      "summary": "Retrieved and grounded 18 authoritative SMC/SDCI code sections.",
+      "details": {
+        "retrieved_sections": [
+          "SDCI Tip 103 \u00a71.1",
+          "SDCI Tip 103 \u00a72.1",
+          "SDCI Tip 116A \u00a71.2",
+          "SDCI Tip 116A \u00a73.1",
+          "SMC 23.42.022.A.1",
+          "SMC 23.42.022.A.2",
+          "SMC 23.42.022.B.1",
+          "SMC 23.42.022.C",
+          "SMC 23.44.010.A",
+          "SMC 23.44.012.A",
+          "SMC 23.44.014.A",
+          "SMC 23.44.014.B",
+          "SMC 23.44.014.C.1",
+          "SMC 23.44.014.C.2",
+          "SMC 23.44.014.D",
+          "SMC 23.54.015.K",
+          "SMC 23.60A.012 & SMC 25.12.350",
+          "SMC 25.09.012 & SMC 25.11.060"
+        ],
+        "contextual_queries": [
+          "rear yard setback public alley 0 feet exception"
+        ]
+      }
+    },
+    {
+      "step_number": 5,
+      "state": "ACT_VERIFY_COMPLIANCE",
+      "tool_name": "DeterministicRuleEngine.evaluate_all + validate_finding_citations",
+      "timestamp_utc": "2026-12-18T10:00:46.712545+00:00",
+      "duration_ms": 0.09,
+      "summary": "Evaluated 18 rules deterministically ({'PASS': 18}); 100% citations validated.",
+      "details": {
+        "status_counts": {
+          "PASS": 18
+        }
+      }
+    },
+    {
+      "step_number": 6,
+      "state": "SYNTHESIZE_OUTPUT",
+      "tool_name": "generate_correction_letter",
+      "timestamp_utc": "2026-12-18T10:00:46.712567+00:00",
+      "duration_ms": 0.02,
+      "summary": "Synthesized ReviewOutput (READY_FOR_VERIFICATION) and Correction Letter in 0.018s.",
+      "details": {
+        "overall_disposition": "READY_FOR_VERIFICATION",
+        "letter_chars": 1381,
+        "total_latency_seconds": 0.0177
+      }
+    }
+  ]
+}

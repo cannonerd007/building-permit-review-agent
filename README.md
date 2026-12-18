@@ -30,13 +30,31 @@ uv run permit-eval --verify-oracle
 # 4. Run Phase 0 naive form-only baseline (illustrates why PDF vision + escalation are needed)
 uv run permit-eval --baseline-form-only
 
-# 5. Run unit & dataset integrity tests
+# 5. Run Phase 1 full agent across all 28 benchmark PDFs & generate scorecard
+uv run permit-run-benchmark
+
+# 6. Review a single permit package and print the drafted Correction Letter
+uv run permit-review --case-dir benchmarks/seattle_wa_dadu_v1/cases/CASE-024
+
+# 7. Run unit, pipeline & dataset integrity tests
 uv run pytest -v
 ```
+
+## Benchmark Results (`seattle_wa_dadu_v1` — 28 Cases)
+
+| Metric | Naive Form-Only Baseline | Phase 1 Agent | PRD v1.0 Target |
+| :--- | :---: | :---: | :---: |
+| **Violation Recall** | 90.9% (`20/22`) | **100.0% (`22/22`)** | >= 95.0% |
+| **Violation Precision** | 95.2% (`20/21`) | **100.0% (`22/22`)** | >= 85.0% |
+| **Citation Accuracy** | 100.0% | **100.0% (`504/504`)** | >= 98.0% |
+| **Escalation Calibration** | 0.0% (`0/17`) | **100.0% (`17/17`)** | >= 90.0% |
+| **Linear Extraction MAE** | 0.070 ft | **0.000 ft** | <= 0.250 ft |
+| **Area Extraction MAPE** | 0.00% | **0.00%** | <= 1.00% |
+| **PRD Exit Gate** | FAIL | **PASS** | PASS |
 
 ## Status
 - [x] Product analysis & detailed PRD (`PRD.md`)
 - [x] Phase 0: Seattle WA Detached ADU Code Pack (`code_packs/seattle_wa_dadu_2026/`) & 28-application PDF evaluation benchmark (`benchmarks/seattle_wa_dadu_v1/`)
-- [ ] Phase 1: Hybrid extraction pipeline, deterministic rule engine & agent orchestrator
-- [ ] Phase 2: Human-in-the-Loop reviewer dashboard & correction letter generator
-- [ ] Phase 3: Evaluation, calibration & pilot demo
+- [x] Phase 1: Hybrid vector/zoomed-crop extraction pipeline, deterministic Python rule engine, Hybrid RAG + citation gate, Plan-Act-Observe orchestrator & correction letter generator
+- [ ] Phase 2: Human-in-the-Loop reviewer dashboard & correction letter export UI
+- [ ] Phase 3: Calibration, stress testing & pilot demo
