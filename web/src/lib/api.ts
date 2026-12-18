@@ -1,0 +1,251 @@
+export const API_BASE =
+  process.env.NEXT_PUBLIC_API_BASE || "http://127.0.0.1:8000";
+
+export type FindingStatus = "PASS" | "FAIL" | "ESCALATE" | "MISSING_INFO";
+
+export type OverallDisposition =
+  | "READY_FOR_VERIFICATION"
+  | "CORRECTIONS_REQUIRED"
+  | "NEEDS_HUMAN_JUDGMENT";
+
+export interface DashboardKPIs {
+  total_applications: number;
+  needs_human_judgment: number;
+  corrections_required: number;
+  ready_for_verification: number;
+  signed_off_count: number;
+  estimated_hours_saved: number;
+  mean_agent_latency_seconds: number;
+}
+
+export interface ApplicationSummary {
+  application_id: string;
+  site_address: string;
+  parcel_apn: string;
+  zoning_district: string;
+  applicant_name: string;
+  overall_disposition: OverallDisposition;
+  fail_count: number;
+  missing_count: number;
+  escalate_count: number;
+  pass_count: number;
+  signed_off: boolean;
+  signed_off_by: string | null;
+  signed_off_at: string | null;
+  latency_seconds: number | null;
+  updated_at: string;
+}
+
+export interface SheetInfo {
+  page_number: number;
+  sheet_type: string;
+  sheet_code: string | null;
+  is_raster_only: boolean;
+  vector_char_count: number;
+  image_count: number;
+  effective_raster_dpi: number | null;
+  confidence: number;
+}
+
+export interface ComplianceFinding {
+  finding_id: string;
+  rule_id: string;
+  category: string;
+  status: FindingStatus;
+  severity: string;
+  summary: string;
+  calculation_trace: Record<string, unknown>;
+  citation: {
+    section_id: string;
+    title: string;
+    excerpt: string;
+    corpus_file?: string | null;
+  };
+  evidence: {
+    source_doc: string;
+    source_page: number;
+    bbox: number[];
+  } | null;
+  recommended_action: string | null;
+  human_review: {
+    status: string;
+    reviewer_id: string | null;
+    override_reason: string | null;
+  };
+}
+
+export interface AuditEventItem {
+  event_id: number;
+  actor_type: "AGENT" | "HUMAN_REVIEWER";
+  actor_id: string;
+  event_type: string;
+  timestamp_utc: string;
+  duration_ms: number | null;
+  summary: string;
+  details: Record<string, unknown>;
+}
+
+export interface ApplicationDetail {
+  disclaimer: string;
+  application_id: string;
+  site_address: string;
+  parcel_apn: string;
+  zoning_district: string;
+  applicant_name: string;
+  code_pack_version: string;
+  overall_disposition: OverallDisposition;
+  counts: Record<FindingStatus, number>;
+  signed_off: boolean;
+  signed_off_by: string | null;
+  signed_off_at: string | null;
+  signoff_notes: string | null;
+  created_at: string;
+  updated_at: string;
+  form: Record<string, unknown>;
+  sheets: SheetInfo[];
+  discrepancies: Array<{
+    field: string;
+    form_value: unknown;
+    plan_value: unknown;
+    severity: string;
+    note?: string;
+  }>;
+  review_output: {
+    application_id: string;
+    overall_disposition: OverallDisposition;
+    extracted_facts: Record<string, unknown>;
+    findings: ComplianceFinding[];
+    correction_letter_markdown: string | null;
+    latency_seconds: number | null;
+    cost_usd: number | null;
+  };
+  examiner_memo_markdown: string;
+  audit_events: AuditEventItem[];
+}
+
+export async function fetchApplications(params?: {
+  disposition?: string;
+  signed_off_only?: boolean;
+  search?: string;
+}): Promise<{ disclaimer: string; kpis: DashboardKPIs; applications: ApplicationSummary[] }> {
+  const qs = new URLSearchParams();
+  if (params?.disposition && params.disposition !== "ALL") {
+    qs.set("disposition", params.disposition);
+  }
+  if (params?.signed_off_only) {
+    qs.set("signed_off_only", "true");
+  }
+  if (params?.search) {
+    qs.set("search", params.search);
+  }
+  const res = await fetch(`${API_BASE}/api/applications?${qs.toString()}`, {
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`Failed to fetch applications (${res.status})`);
+  return res.json();
+}
+
+export async function fetchApplicationDetail(id: string): Promise<ApplicationDetail> {
+  const res = await fetch(`${API_BASE}/api/applications/${encodeURIComponent(id)}`, {
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`Application '${id}' not found (${res.status})`);
+  return res.json();
+}
+
+export async function overrideFindingApi(
+  appId: string,
+  findingId: string,
+  payload: {
+    new_status: FindingStatus;
+    reviewer_id: string;
+    reason: string;
+    recommended_action?: string;
+    regenerate_letter?: boolean;
+  }
+): Promise<ApplicationDetail> {
+  const res = await fetch(
+    `${API_BASE}/api/applications/${encodeURIComponent(appId)}/findings/${encodeURIComponent(findingId)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Override failed" }));
+    throw new Error(err.detail || "Override failed");
+  }
+  return res.json();
+}
+
+export async function saveCorrectionLetterApi(
+  appId: string,
+  markdown: string,
+  reviewerId: string
+): Promise<ApplicationDetail> {
+  const res = await fetch(`${API_BASE}/api/applications/${encodeURIComponent(appId)}/letter`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ markdown, reviewer_id: reviewerId }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Failed to save letter" }));
+    throw new Error(err.detail || "Failed to save letter");
+  }
+  return res.json();
+}
+
+export async function regenerateLetterApi(
+  appId: string,
+  reviewerId: string
+): Promise<ApplicationDetail> {
+  const res = await fetch(
+    `${API_BASE}/api/applications/${encodeURIComponent(appId)}/letter/regenerate`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reviewer_id: reviewerId }),
+    }
+  );
+  if (!res.ok) throw new Error("Failed to regenerate letter");
+  return res.json();
+}
+
+export async function signOffApplicationApi(
+  appId: string,
+  reviewerId: string,
+  notes: string
+): Promise<ApplicationDetail> {
+  const res = await fetch(
+    `${API_BASE}/api/applications/${encodeURIComponent(appId)}/sign-off`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reviewer_id: reviewerId, notes }),
+    }
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Sign-off blocked" }));
+    throw new Error(err.detail || "Sign-off blocked");
+  }
+  return res.json();
+}
+
+export async function uploadApplicationApi(
+  pdfFile: File,
+  formJsonText: string
+): Promise<ApplicationDetail> {
+  const fd = new FormData();
+  fd.append("plan_pdf", pdfFile);
+  fd.append("form_json", formJsonText);
+  const res = await fetch(`${API_BASE}/api/applications/upload`, {
+    method: "POST",
+    body: fd,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Upload failed" }));
+    throw new Error(err.detail || "Upload failed");
+  }
+  return res.json();
+}
