@@ -8,6 +8,7 @@ from pathlib import Path
 
 from permit_agent.agent.orchestrator import PermitReviewOrchestrator
 from permit_agent.code_pack import CodePack, get_default_code_pack_dir
+from permit_agent.diff.resubmission import compare_review_cycles
 from permit_agent.eval.cli import load_benchmark_cases
 from permit_agent.eval.metrics import evaluate_predictions, format_scorecard_markdown
 from permit_agent.schemas import ApplicationForm, ReviewOutput
@@ -122,6 +123,35 @@ def run_benchmark_cli() -> None:
     (args.out_dir / "scorecard.json").write_text(
         json.dumps(scorecard.to_dict(), indent=2) + "\n", encoding="utf-8"
     )
+
+
+def diff_resubmission_cli() -> None:
+    parser = argparse.ArgumentParser(
+        description="Compare Cycle #1 and Cycle #2 permit submittals and verify resolved corrections."
+    )
+    parser.add_argument("--cycle1-dir", type=Path, required=True, help="Cycle #1 case directory.")
+    parser.add_argument("--cycle2-dir", type=Path, required=True, help="Cycle #2 revised case directory.")
+    parser.add_argument("--code-pack-dir", type=Path, default=get_default_code_pack_dir())
+    parser.add_argument("--output-md", type=Path, help="Optional path to save Markdown diff report.")
+    args = parser.parse_args()
+
+    code_pack = CodePack.load(args.code_pack_dir)
+    orch = PermitReviewOrchestrator(code_pack=code_pack)
+
+    f1 = ApplicationForm.model_validate_json(
+        (args.cycle1_dir / "application_form.json").read_text(encoding="utf-8")
+    )
+    f2 = ApplicationForm.model_validate_json(
+        (args.cycle2_dir / "application_form.json").read_text(encoding="utf-8")
+    )
+    art1 = orch.review_application(form=f1, pdf_path=args.cycle1_dir / "plan_set.pdf")
+    art2 = orch.review_application(form=f2, pdf_path=args.cycle2_dir / "plan_set.pdf")
+
+    report = compare_review_cycles(art1.review_output, art2.review_output)
+    print(report.summary_markdown)
+    if args.output_md:
+        args.output_md.parent.mkdir(parents=True, exist_ok=True)
+        args.output_md.write_text(report.summary_markdown, encoding="utf-8")
 
 
 if __name__ == "__main__":

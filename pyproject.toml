@@ -29,6 +29,7 @@ permit-generate-benchmark = "permit_agent.eval.generator:main"
 permit-eval = "permit_agent.eval.cli:main"
 permit-review = "permit_agent.cli:review_single_cli"
 permit-run-benchmark = "permit_agent.cli:run_benchmark_cli"
+permit-diff = "permit_agent.cli:diff_resubmission_cli"
 permit-api = "permit_agent.api.app:run_server"
 
 [tool.hatch.build.targets.wheel]
