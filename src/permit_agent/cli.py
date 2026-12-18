@@ -1,0 +1,128 @@
+"""CLI entrypoints for running the Phase 1 Permit Review Agent on single cases or the full benchmark."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+from permit_agent.agent.orchestrator import PermitReviewOrchestrator
+from permit_agent.code_pack import CodePack, get_default_code_pack_dir
+from permit_agent.eval.cli import load_benchmark_cases
+from permit_agent.eval.metrics import evaluate_predictions, format_scorecard_markdown
+from permit_agent.schemas import ApplicationForm, ReviewOutput
+
+
+def review_single_cli() -> None:
+    parser = argparse.ArgumentParser(description="Run Permit Review Agent on a single application package.")
+    parser.add_argument("--case-dir", type=Path, help="Directory containing application_form.json and plan_set.pdf.")
+    parser.add_argument("--form", type=Path, help="Path to application_form.json.")
+    parser.add_argument("--pdf", type=Path, help="Path to plan_set.pdf.")
+    parser.add_argument("--code-pack-dir", type=Path, default=get_default_code_pack_dir())
+    parser.add_argument("--out-dir", type=Path, help="Optional directory to write JSON, letter, memo, and audit trail.")
+    args = parser.parse_args()
+
+    if args.case_dir:
+        form_path = args.case_dir / "application_form.json"
+        pdf_path = args.case_dir / "plan_set.pdf"
+    elif args.form and args.pdf:
+        form_path = args.form
+        pdf_path = args.pdf
+    else:
+        parser.error("Provide either --case-dir or both --form and --pdf.")
+        return
+
+    code_pack = CodePack.load(args.code_pack_dir)
+    orchestrator = PermitReviewOrchestrator(code_pack=code_pack)
+    form = ApplicationForm.model_validate_json(form_path.read_text(encoding="utf-8"))
+    artifact = orchestrator.review_application(form=form, pdf_path=pdf_path)
+
+    print(artifact.review_output.correction_letter_markdown)
+
+    if args.out_dir:
+        args.out_dir.mkdir(parents=True, exist_ok=True)
+        (args.out_dir / "review_output.json").write_text(
+            artifact.review_output.model_dump_json(indent=2) + "\n", encoding="utf-8"
+        )
+        (args.out_dir / "correction_letter.md").write_text(
+            artifact.review_output.correction_letter_markdown or "", encoding="utf-8"
+        )
+        (args.out_dir / "examiner_triage_memo.md").write_text(
+            artifact.examiner_triage_memo_markdown, encoding="utf-8"
+        )
+        (args.out_dir / "audit_log.json").write_text(
+            json.dumps(artifact.audit_dict(), indent=2) + "\n", encoding="utf-8"
+        )
+
+
+def run_benchmark_cli() -> None:
+    repo_root = Path(__file__).resolve().parents[2]
+    default_bench = repo_root / "benchmarks" / "seattle_wa_dadu_v1"
+
+    parser = argparse.ArgumentParser(
+        description="Execute PermitReviewOrchestrator across all 28 benchmark cases and score against PRD targets."
+    )
+    parser.add_argument("--benchmark-dir", type=Path, default=default_bench)
+    parser.add_argument("--code-pack-dir", type=Path, default=get_default_code_pack_dir())
+    parser.add_argument(
+        "--out-dir",
+        type=Path,
+        default=default_bench / "runs" / "phase1_agent",
+        help="Output directory for per-case ReviewOutputs, letters, and audit logs.",
+    )
+    parser.add_argument(
+        "--scorecard-md",
+        type=Path,
+        default=default_bench / "phase1_agent_scorecard.md",
+    )
+    args = parser.parse_args()
+
+    code_pack = CodePack.load(args.code_pack_dir)
+    orchestrator = PermitReviewOrchestrator(code_pack=code_pack)
+    ground_truths = load_benchmark_cases(args.benchmark_dir)
+
+    predictions: dict[str, ReviewOutput] = {}
+    preds_dir = args.out_dir / "predictions"
+    letters_dir = args.out_dir / "letters"
+    audits_dir = args.out_dir / "audit_logs"
+    preds_dir.mkdir(parents=True, exist_ok=True)
+    letters_dir.mkdir(parents=True, exist_ok=True)
+    audits_dir.mkdir(parents=True, exist_ok=True)
+
+    for gt in sorted(ground_truths, key=lambda c: c.case_id):
+        cdir = args.benchmark_dir / "cases" / gt.case_id
+        form = ApplicationForm.model_validate_json(
+            (cdir / "application_form.json").read_text(encoding="utf-8")
+        )
+        pdf_path = cdir / "plan_set.pdf"
+        artifact = orchestrator.review_application(form=form, pdf_path=pdf_path)
+
+        ro = artifact.review_output
+        predictions[gt.case_id] = ro
+
+        (preds_dir / f"{gt.case_id}.json").write_text(
+            ro.model_dump_json(indent=2) + "\n", encoding="utf-8"
+        )
+        (letters_dir / f"{gt.case_id}_correction_letter.md").write_text(
+            ro.correction_letter_markdown or "", encoding="utf-8"
+        )
+        (audits_dir / f"{gt.case_id}_audit.json").write_text(
+            json.dumps(artifact.audit_dict(), indent=2) + "\n", encoding="utf-8"
+        )
+
+    scorecard = evaluate_predictions(ground_truths, predictions, code_pack)
+    md = format_scorecard_markdown(
+        scorecard,
+        run_label="Phase 1 — Hybrid Vector/Zoomed-Crop Agent + Deterministic Rule Engine",
+    )
+    print(md)
+
+    args.scorecard_md.parent.mkdir(parents=True, exist_ok=True)
+    args.scorecard_md.write_text(md, encoding="utf-8")
+    (args.out_dir / "scorecard.json").write_text(
+        json.dumps(scorecard.to_dict(), indent=2) + "\n", encoding="utf-8"
+    )
+
+
+if __name__ == "__main__":
+    run_benchmark_cli()
