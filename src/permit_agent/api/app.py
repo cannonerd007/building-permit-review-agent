@@ -110,6 +110,13 @@ def create_app(
             "disclaimer": GOVERNANCE_DISCLAIMER,
         }
 
+    @app.get("/api/analytics")
+    def get_analytics() -> dict[str, Any]:
+        return {
+            "disclaimer": GOVERNANCE_DISCLAIMER,
+            **store.get_portfolio_analytics(),
+        }
+
     @app.get("/api/applications")
     def list_applications(
         disposition: str | None = Query(default=None),
@@ -180,6 +187,48 @@ def create_app(
         store.upsert_agent_run(form=form, pdf_path=saved_pdf, artifact=artifact)
         detail = store.get_application_detail(form.application_id)
         return {"disclaimer": GOVERNANCE_DISCLAIMER, **detail}
+
+    @app.post("/api/applications/{application_id}/resubmit")
+    async def resubmit_application(
+        application_id: str,
+        plan_pdf: UploadFile = File(...),
+        form_json: str | None = Form(default=None),
+    ) -> dict[str, Any]:
+        try:
+            existing = store.get_application_detail(application_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+        if form_json:
+            try:
+                form = ApplicationForm.model_validate_json(form_json)
+            except Exception as exc:
+                raise HTTPException(status_code=400, detail=f"Invalid ApplicationForm JSON: {exc}") from exc
+        else:
+            form = ApplicationForm.model_validate(existing["form"])
+        form.application_id = application_id
+
+        pdf_bytes = await plan_pdf.read()
+        if len(pdf_bytes) < 100 or not pdf_bytes.startswith(b"%PDF"):
+            raise HTTPException(status_code=400, detail="Resubmitted file is not a valid PDF document.")
+
+        app_dir = resolved_uploads / application_id
+        app_dir.mkdir(parents=True, exist_ok=True)
+        saved_pdf = app_dir / "plan_set_cycle2.pdf"
+        saved_pdf.write_bytes(pdf_bytes)
+
+        artifact = orchestrator.review_application(form=form, pdf_path=saved_pdf)
+        updated_detail, diff_report = store.record_resubmission(
+            application_id=application_id,
+            form=form,
+            pdf_path=saved_pdf,
+            artifact=artifact,
+        )
+        return {
+            "disclaimer": GOVERNANCE_DISCLAIMER,
+            "application": updated_detail,
+            "diff_report": diff_report.model_dump(),
+        }
 
     @app.get("/api/applications/{application_id}")
     def get_application(application_id: str) -> dict[str, Any]:
