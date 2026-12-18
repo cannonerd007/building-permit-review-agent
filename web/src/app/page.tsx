@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   ArrowRight,
   RefreshCw,
+  BarChart3,
 } from "lucide-react";
 import {
   ApplicationSummary,
@@ -101,6 +102,13 @@ export default function ReviewerDashboardQueuePage() {
           </div>
 
           <div className="flex items-center gap-2.5">
+            <Link
+              href="/analytics"
+              className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold flex items-center gap-1.5 text-sky-300 border border-slate-700"
+            >
+              <BarChart3 className="w-3.5 h-3.5" />
+              <span>ROI &amp; Bottlenecks</span>
+            </Link>
             <button
               onClick={loadQueue}
               className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium flex items-center gap-1.5 text-slate-200 border border-slate-700"

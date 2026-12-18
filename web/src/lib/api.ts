@@ -249,3 +249,110 @@ export async function uploadApplicationApi(
   }
   return res.json();
 }
+
+export interface PortfolioAnalytics {
+  disclaimer: string;
+  roi: {
+    total_applications_reviewed: number;
+    manual_baseline_minutes_per_app: number;
+    copilot_examiner_minutes_per_app: number;
+    minutes_saved_per_app: number;
+    time_reduction_pct: number;
+    throughput_multiplier: number;
+    total_staff_hours_saved: number;
+    loaded_examiner_hourly_rate_usd: number;
+    estimated_cost_savings_usd: number;
+    mean_agent_runtime_ms: number;
+  };
+  disposition_breakdown: Record<string, number>;
+  zone_breakdown: Record<string, number>;
+  rule_bottlenecks: Array<{
+    rule_id: string;
+    section_id: string;
+    title: string;
+    category: string;
+    fail_count: number;
+    missing_count: number;
+    escalate_count: number;
+    non_pass_total: number;
+  }>;
+  benchmark_calibration: {
+    benchmark_id: string;
+    cases_evaluated: number;
+    violation_recall_pct: number;
+    violation_precision_pct: number;
+    citation_accuracy_pct: number;
+    escalation_calibration_pct: number;
+    linear_mae_ft: number;
+    area_mape_pct: number;
+  };
+}
+
+export interface ResubmissionDiffReport {
+  application_id: string;
+  cycle1_disposition: OverallDisposition;
+  cycle2_disposition: OverallDisposition;
+  resolved_items: Array<{
+    rule_id: string;
+    section_id: string;
+    title: string;
+    cycle1_status: FindingStatus;
+    cycle2_status: FindingStatus;
+    cycle1_summary: string;
+    cycle2_summary: string;
+  }>;
+  unresolved_items: Array<{
+    rule_id: string;
+    section_id: string;
+    title: string;
+    cycle1_status: FindingStatus;
+    cycle2_status: FindingStatus;
+    cycle2_summary: string;
+  }>;
+  new_regressions: Array<{
+    rule_id: string;
+    section_id: string;
+    title: string;
+    cycle1_status: FindingStatus;
+    cycle2_status: FindingStatus;
+    cycle2_summary: string;
+  }>;
+  fact_deltas: Array<{
+    field: string;
+    cycle1_value: unknown;
+    cycle2_value: unknown;
+    numeric_delta: number | null;
+  }>;
+  all_deficiencies_resolved: boolean;
+  summary_markdown: string;
+}
+
+export async function fetchAnalytics(): Promise<PortfolioAnalytics> {
+  const res = await fetch(`${API_BASE}/api/analytics`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`Failed to fetch analytics (${res.status})`);
+  return res.json();
+}
+
+export async function resubmitApplicationApi(
+  appId: string,
+  pdfFile: File,
+  formJsonText?: string
+): Promise<{ application: ApplicationDetail; diff_report: ResubmissionDiffReport }> {
+  const fd = new FormData();
+  fd.append("plan_pdf", pdfFile);
+  if (formJsonText && formJsonText.trim()) {
+    fd.append("form_json", formJsonText);
+  }
+  const res = await fetch(
+    `${API_BASE}/api/applications/${encodeURIComponent(appId)}/resubmit`,
+    {
+      method: "POST",
+      body: fd,
+    }
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Resubmission failed" }));
+    throw new Error(err.detail || "Resubmission failed");
+  }
+  return res.json();
+}

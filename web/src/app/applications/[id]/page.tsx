@@ -16,12 +16,14 @@ import {
   ListChecks,
   ChevronDown,
   ChevronUp,
+  FileUp,
 } from "lucide-react";
 import {
   API_BASE,
   ApplicationDetail,
   ComplianceFinding,
   FindingStatus,
+  ResubmissionDiffReport,
   fetchApplicationDetail,
   overrideFindingApi,
   regenerateLetterApi,
@@ -30,6 +32,7 @@ import {
 } from "@/lib/api";
 import { GovernanceBanner } from "@/components/GovernanceBanner";
 import { PlanSheetViewer } from "@/components/PlanSheetViewer";
+import { ResubmitModal } from "@/components/ResubmitModal";
 
 const STATUS_META: Record<
   FindingStatus,
@@ -91,10 +94,12 @@ export default function ApplicationReviewWorkspacePage() {
   const [busyAction, setBusyAction] = useState<boolean>(false);
   const [toast, setToast] = useState<string | null>(null);
 
-  // Letter editor & Sign-off modal state
+  // Letter editor, Resubmission & Sign-off modal state
   const [letterDraft, setLetterDraft] = useState<string>("");
   const [signOffModalOpen, setSignOffModalOpen] = useState<boolean>(false);
   const [signOffNotes, setSignOffNotes] = useState<string>("");
+  const [resubmitOpen, setResubmitOpen] = useState<boolean>(false);
+  const [diffReport, setDiffReport] = useState<ResubmissionDiffReport | null>(null);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -275,6 +280,15 @@ export default function ApplicationReviewWorkspacePage() {
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            onClick={() => setResubmitOpen(true)}
+            className="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold flex items-center gap-1 text-white"
+            title="Upload Cycle #2 revised PDF plan set and auto-verify fixed deficiencies"
+          >
+            <FileUp className="w-3.5 h-3.5" />
+            <span>Cycle #2 Resubmit</span>
+          </button>
+
           {/* Export quick links */}
           <a
             href={`${exportBase}?format=pdf`}
@@ -429,6 +443,36 @@ export default function ApplicationReviewWorkspacePage() {
               </div>
 
               <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                {diffReport && (
+                  <div
+                    className={`p-3 rounded-xl border text-xs space-y-1.5 ${
+                      diffReport.all_deficiencies_resolved
+                        ? "bg-emerald-50 border-emerald-300 text-emerald-950"
+                        : "bg-sky-50 border-sky-300 text-sky-950"
+                    }`}
+                  >
+                    <div className="font-bold flex items-center justify-between">
+                      <span>Cycle #2 Resubmission Diff Verified</span>
+                      <span className="font-mono text-[11px]">
+                        {diffReport.resolved_items.length} Resolved •{" "}
+                        {diffReport.unresolved_items.length} Unresolved •{" "}
+                        {diffReport.new_regressions.length} Regressions
+                      </span>
+                    </div>
+                    {diffReport.fact_deltas.length > 0 && (
+                      <div className="text-[11px] font-mono">
+                        Changes:{" "}
+                        {diffReport.fact_deltas
+                          .map(
+                            (d) =>
+                              `${d.field}: ${String(d.cycle1_value)} → ${String(d.cycle2_value)}`
+                          )
+                          .join(" | ")}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {detail.discrepancies.length > 0 && (
                   <div className="p-3 rounded-lg bg-amber-50 border border-amber-300 text-xs text-amber-950">
                     <div className="font-bold flex items-center gap-1.5 mb-1">
@@ -760,6 +804,23 @@ export default function ApplicationReviewWorkspacePage() {
           )}
         </div>
       </div>
+
+      {/* Cycle #2 Resubmission Modal */}
+      <ResubmitModal
+        open={resubmitOpen}
+        applicationId={detail.application_id}
+        initialFormJson={JSON.stringify(detail.form, null, 2)}
+        onClose={() => setResubmitOpen(false)}
+        onResubmitted={(updated, diff) => {
+          setDetail(updated);
+          setLetterDraft(updated.review_output.correction_letter_markdown || "");
+          setDiffReport(diff);
+          setStatusFilter(diff.all_deficiencies_resolved ? "ALL" : "NON_PASS");
+          showToast(
+            `Cycle #2 verified: ${diff.resolved_items.length} resolved, ${diff.unresolved_items.length} remaining.`
+          );
+        }}
+      />
 
       {/* Examiner Sign-Off Modal */}
       {signOffModalOpen && (
