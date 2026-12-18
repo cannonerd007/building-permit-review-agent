@@ -65,6 +65,28 @@ class ExtractionBundle:
     crop_inspections: list[CropInspectionResult] = field(default_factory=list)
 
 
+def parse_area_number(raw: str) -> float:
+    """Parse comma-formatted or decimal area strings (e.g., '6,800.5' -> 6800.5)."""
+    return float(raw.replace(",", "").strip())
+
+
+_FEET_INCHES_RE = re.compile(
+    r"^\s*(\d+)\s*'\s*(?:-\s*)?(?:(\d+(?:\.\d+)?)\s*\"?)?\s*$"
+)
+
+
+def parse_linear_feet(raw: str) -> float:
+    """Parse architectural feet-inches (`18'-6\"`, `4'-9\"`, `5'-0\"`) or decimal feet (`18.5`)."""
+    cleaned = raw.replace(",", "").strip()
+    m = _FEET_INCHES_RE.match(cleaned)
+    if m and ("'" in cleaned or '"' in cleaned):
+        feet = float(m.group(1))
+        inches = float(m.group(2)) if m.group(2) else 0.0
+        return round(feet + (inches / 12.0), 4)
+    cleaned_num = re.sub(r"[^0-9.]", "", cleaned)
+    return float(cleaned_num)
+
+
 def _norm_bbox(rect: fitz.Rect, page_rect: fitz.Rect) -> list[float]:
     pw = max(page_rect.width, 1.0)
     ph = max(page_rect.height, 1.0)
@@ -204,7 +226,10 @@ class HybridPlanExtractor:
                         north_m[1] if north_m else "North arrow missing on Site Plan",
                     )
 
-                    scale_m = _match_regex_on_lines(slines, [r"SCALE:\s*1\"\s*=\s*\d+'"])
+                    scale_m = _match_regex_on_lines(
+                        slines,
+                        [r"SCALE:\s*1\"\s*=\s*\d+'", r"SCALE:\s*\d+/\d+\"\s*=\s*1'"],
+                    )
                     record(
                         "has_scale",
                         scale_m is not None,
@@ -217,18 +242,22 @@ class HybridPlanExtractor:
                     if m := _match_regex_on_lines(slines, [r"ZONING:\s*([A-Z0-9-]+)"]):
                         record("zoning_district", m[0].group(1).upper(), None, pno, m[2], m[1])
 
-                    numeric_site_patterns: list[tuple[str, str, list[str], type]] = [
-                        ("lot_area_sqft", "sqft", [r"LOT AREA:\s*([\d.]+)\s*SQ FT"], float),
-                        ("existing_house_footprint_sqft", "sqft", [r"EXISTING HOUSE FP:\s*([\d.]+)\s*SQ FT", r"\(([\d.]+)\s*SQ FT FOOTPRINT\)"], float),
-                        ("existing_other_structures_footprint_sqft", "sqft", [r"OTHER STRUCT FP:\s*([\d.]+)\s*SQ FT"], float),
-                        ("proposed_dadu_footprint_sqft", "sqft", [r"PROPOSED DADU FP:\s*([\d.]+)\s*SQ FT", r"\(([\d.]+)\s*SQ FT FP\)"], float),
+                    dim_tok = r"(\d+'\s*-\s*\d+(?:\.\d+)?\"|\d+'-\d+\"|\d[\d,.]*)"
+                    sq_unit = r"(?:SQ\.?\s*FT\.?|SF)"
+                    ft_unit = r"(?:FT\.?|')?"
+
+                    numeric_site_patterns: list[tuple[str, str, list[str], Any]] = [
+                        ("lot_area_sqft", "sqft", [rf"LOT AREA:\s*([\d,.]+)\s*{sq_unit}"], parse_area_number),
+                        ("existing_house_footprint_sqft", "sqft", [rf"EXISTING HOUSE FP:\s*([\d,.]+)\s*{sq_unit}", rf"\(([\d,.]+)\s*{sq_unit}\s*FOOTPRINT\)"], parse_area_number),
+                        ("existing_other_structures_footprint_sqft", "sqft", [rf"OTHER STRUCT FP:\s*([\d,.]+)\s*{sq_unit}"], parse_area_number),
+                        ("proposed_dadu_footprint_sqft", "sqft", [rf"PROPOSED DADU FP:\s*([\d,.]+)\s*{sq_unit}", rf"\(([\d,.]+)\s*{sq_unit}\s*FP\)"], parse_area_number),
                         ("existing_adu_count", "count", [r"EXISTING ADUS ON LOT:\s*(\d+)"], int),
-                        ("front_setback_ft", "ft", [r"FRONT SETBACK:\s*([\d.]+)\s*FT", r"FRONT:\s*([\d.]+)'"], float),
-                        ("rear_setback_ft", "ft", [r"REAR SETBACK:\s*([\d.]+)\s*FT", r"REAR:\s*([\d.]+)'"], float),
-                        ("side_setback_min_ft", "ft", [r"SIDE SETBACK MIN:\s*([\d.]+)\s*FT", r"SIDE:\s*([\d.]+)'\s*MIN"], float),
-                        ("side_setback_avg_ft", "ft", [r"SIDE SETBACK AVG:\s*([\d.]+)\s*FT", r"/\s*([\d.]+)'\s*AVG"], float),
-                        ("building_separation_ft", "ft", [r"BLDG SEPARATION:\s*([\d.]+)\s*FT", r"SEP:\s*([\d.]+)'"], float),
-                        ("pedestrian_path_width_ft", "ft", [r"PEDESTRIAN PATH:\s*([\d.]+)\s*FT", r"PATH:\s*([\d.]+)'\s*CLEAR"], float),
+                        ("front_setback_ft", "ft", [rf"FRONT SETBACK:\s*{dim_tok}\s*{ft_unit}", rf"FRONT:\s*{dim_tok}\s*{ft_unit}"], parse_linear_feet),
+                        ("rear_setback_ft", "ft", [rf"REAR SETBACK:\s*{dim_tok}\s*{ft_unit}", rf"REAR:\s*{dim_tok}\s*{ft_unit}"], parse_linear_feet),
+                        ("side_setback_min_ft", "ft", [rf"SIDE SETBACK MIN:\s*{dim_tok}\s*{ft_unit}", rf"SIDE:\s*{dim_tok}\s*{ft_unit}\s*MIN"], parse_linear_feet),
+                        ("side_setback_avg_ft", "ft", [rf"SIDE SETBACK AVG:\s*{dim_tok}\s*{ft_unit}", rf"/\s*{dim_tok}\s*{ft_unit}\s*AVG"], parse_linear_feet),
+                        ("building_separation_ft", "ft", [rf"BLDG SEPARATION:\s*{dim_tok}\s*{ft_unit}", rf"SEP:\s*{dim_tok}\s*{ft_unit}"], parse_linear_feet),
+                        ("pedestrian_path_width_ft", "ft", [rf"PEDESTRIAN PATH:\s*{dim_tok}\s*{ft_unit}", rf"PATH:\s*{dim_tok}\s*{ft_unit}\s*CLEAR"], parse_linear_feet),
                         ("off_street_parking_spaces_proposed", "spaces", [r"OFF-STREET PARKING:\s*(\d+)\s*SPACES"], int),
                     ]
                     for field_key, unit, pats, caster in numeric_site_patterns:
@@ -247,30 +276,33 @@ class HybridPlanExtractor:
             if SheetType.FLOOR_PLAN in sheet_map:
                 fs, flines = sheet_map[SheetType.FLOOR_PLAN]
                 pno = fs.page_number
+                sq_unit = r"(?:SQ\.?\s*FT\.?|SF)"
                 floor_patterns: list[tuple[str, str, list[str]]] = [
-                    ("proposed_dadu_gfa_sqft", "sqft", [r"TOTAL BUILDING GROSS FLOOR AREA.*?:\s*([\d.]+)\s*SQ FT"]),
-                    ("attached_garage_sqft", "sqft", [r"ATTACHED ENCLOSED GARAGE AREA:\s*([\d.]+)\s*SQ FT", r"ATTACHED GARAGE:\s*([\d.]+)\s*SQ FT"]),
-                    ("bike_storage_sqft", "sqft", [r"LONG-TERM DEDICATED BICYCLE STORAGE AREA:\s*([\d.]+)\s*SQ FT", r"DEDICATED BIKE STORAGE:\s*([\d.]+)\s*SQ FT"]),
-                    ("proposed_dadu_footprint_sqft", "sqft", [r"GROUND-FLOOR BUILDING FOOTPRINT:\s*([\d.]+)\s*SQ FT"]),
+                    ("proposed_dadu_gfa_sqft", "sqft", [rf"TOTAL BUILDING GROSS FLOOR AREA.*?:\s*([\d,.]+)\s*{sq_unit}"]),
+                    ("attached_garage_sqft", "sqft", [rf"ATTACHED ENCLOSED GARAGE AREA:\s*([\d,.]+)\s*{sq_unit}", rf"ATTACHED GARAGE:\s*([\d,.]+)\s*{sq_unit}"]),
+                    ("bike_storage_sqft", "sqft", [rf"LONG-TERM DEDICATED BICYCLE STORAGE AREA:\s*([\d,.]+)\s*{sq_unit}", rf"DEDICATED BIKE STORAGE:\s*([\d,.]+)\s*{sq_unit}"]),
+                    ("proposed_dadu_footprint_sqft", "sqft", [rf"GROUND-FLOOR BUILDING FOOTPRINT:\s*([\d,.]+)\s*{sq_unit}"]),
                 ]
                 for field_key, unit, pats in floor_patterns:
                     if field_key in facts:
                         continue
                     if m := _match_regex_on_lines(flines, pats):
-                        record(field_key, float(m[0].group(1)), unit, pno, m[2], m[1])
+                        record(field_key, parse_area_number(m[0].group(1)), unit, pno, m[2], m[1])
 
             # 4. Extract Exterior Elevations (A3.0) height & roof pitch
             if SheetType.ELEVATIONS in sheet_map:
                 es, elines = sheet_map[SheetType.ELEVATIONS]
                 pno = es.page_number
-                elev_patterns: list[tuple[str, str, list[str]]] = [
-                    ("proposed_base_height_ft", "ft", [r"BASE / EAVE HEIGHT:\s*([\d.]+)\s*FT", r"BASE HEIGHT:\s*([\d.]+)\s*FT"]),
-                    ("proposed_ridge_height_ft", "ft", [r"MAX RIDGE HEIGHT:\s*([\d.]+)\s*FT", r"RIDGE HEIGHT:\s*([\d.]+)\s*FT"]),
-                    ("roof_pitch_rise_per_12", "rise_per_12", [r"ROOF PITCH:\s*([\d.]+):12"]),
+                dim_tok = r"(\d+'\s*-\s*\d+(?:\.\d+)?\"|\d+'-\d+\"|\d[\d,.]*)"
+                ft_unit = r"(?:FT\.?|')?"
+                elev_patterns: list[tuple[str, str, list[str], Any]] = [
+                    ("proposed_base_height_ft", "ft", [rf"BASE / EAVE HEIGHT:\s*{dim_tok}\s*{ft_unit}", rf"BASE HEIGHT:\s*{dim_tok}\s*{ft_unit}"], parse_linear_feet),
+                    ("proposed_ridge_height_ft", "ft", [rf"MAX RIDGE HEIGHT:\s*{dim_tok}\s*{ft_unit}", rf"RIDGE HEIGHT:\s*{dim_tok}\s*{ft_unit}"], parse_linear_feet),
+                    ("roof_pitch_rise_per_12", "rise_per_12", [r"ROOF PITCH:\s*([\d.]+)\s*[:/]\s*12"], float),
                 ]
-                for field_key, unit, pats in elev_patterns:
+                for field_key, unit, pats, caster in elev_patterns:
                     if m := _match_regex_on_lines(elines, pats):
-                        record(field_key, float(m[0].group(1)), unit, pno, m[2], m[1])
+                        record(field_key, caster(m[0].group(1)), unit, pno, m[2], m[1])
 
                 if m := _match_regex_on_lines(elines, [r"AVERAGE GRADE INTERPOLATION UNVERIFIED"]):
                     record("average_grade_method_ambiguous", True, None, pno, m[2], m[1])
