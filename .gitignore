@@ -28,8 +28,14 @@ pnpm-debug.log*
 # Data & Local Artifacts
 *.db
 *.sqlite3
+*.sqlite3-*
+data/
 uploads/
 tmp/
+web/.next/
+web/node_modules/
+web/next-env.d.ts
+*.tsbuildinfo
 
 # OS & Editors
 .DS_Store
