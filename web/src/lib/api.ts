@@ -425,3 +425,190 @@ export async function resubmitApplicationApi(
   }
   return res.json();
 }
+
+// ---------------------------------------------------------------------------
+// City Hall v2.0 — 311 Triage & Public Records (RCW 42.56) API Client
+// ---------------------------------------------------------------------------
+
+export interface Triage311Ticket {
+  request_id: string;
+  location_address: string;
+  reporter_name: string;
+  submitted_date: string;
+  assigned_department: string;
+  category_label: string;
+  routing_rule_id: string;
+  priority: "EMERGENCY_P0" | "HIGH_P1" | "STANDARD_P2" | "REFERRAL_OUTSIDE_CITY";
+  sla_hours: number;
+  requires_human_escalation: boolean;
+  escalation_reason: string | null;
+  citation: {
+    section_id: string;
+    title: string;
+    excerpt: string;
+  };
+  internal_work_order: string;
+  citizen_reply_markdown: string;
+  signed_off: boolean;
+  signed_off_by: string | null;
+  signed_off_at: string | null;
+}
+
+export interface PRARequestItem {
+  request_id: string;
+  requester_name: string;
+  requester_org: string | null;
+  request_text: string;
+  received_date: string;
+  five_business_day_deadline: string;
+  disposition:
+    | "READY_FOR_FULL_DISCLOSURE"
+    | "READY_FOR_DISCLOSURE_WITH_REDACTIONS"
+    | "NEEDS_LEGAL_ESCALATION";
+  requires_human_escalation: boolean;
+  escalation_reasons: string[];
+  total_redactions: number;
+  redacted_documents: Array<{
+    doc_id: string;
+    title: string;
+    original_text: string;
+    redacted_text: string;
+    redaction_count: number;
+    flagged_for_legal_hold: boolean;
+    legal_hold_reason: string | null;
+  }>;
+  exemption_log: Array<{
+    entry_id: string;
+    doc_id: string;
+    exemption_category: string;
+    masked_identifier: string;
+    replacement_tag: string;
+    section_id: string;
+    statutory_explanation: string;
+  }>;
+  citations: Array<{
+    section_id: string;
+    title: string;
+    excerpt: string;
+  }>;
+  response_letter_markdown: string;
+  signed_off: boolean;
+  signed_off_by: string | null;
+  signed_off_at: string | null;
+}
+
+export async function fetch311TicketsApi(): Promise<{
+  summary: {
+    total: number;
+    emergency_p0: number;
+    needs_escalation: number;
+    signed_off: number;
+  };
+  tickets: Triage311Ticket[];
+}> {
+  const res = await fetch(`${API_BASE}/api/cityhall/311`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`Failed to fetch 311 tickets (${res.status})`);
+  return res.json();
+}
+
+export async function submit311RequestApi(payload: {
+  description: string;
+  location_address: string;
+  reporter_name: string;
+}): Promise<Triage311Ticket> {
+  const res = await fetch(`${API_BASE}/api/cityhall/311`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "311 triage failed" }));
+    throw new Error(err.detail || "311 triage failed");
+  }
+  const body = await res.json();
+  return body.ticket;
+}
+
+export async function signOff311TicketApi(
+  requestId: string,
+  officerId: string,
+  notes: string,
+  overrideDepartment?: string
+): Promise<Triage311Ticket> {
+  const res = await fetch(
+    `${API_BASE}/api/cityhall/311/${encodeURIComponent(requestId)}/sign-off`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        officer_id: officerId,
+        override_department: overrideDepartment || undefined,
+        notes,
+      }),
+    }
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "311 sign-off failed" }));
+    throw new Error(err.detail || "311 sign-off failed");
+  }
+  const body = await res.json();
+  return body.ticket;
+}
+
+export async function fetchPRARequestsApi(): Promise<{
+  summary: {
+    total: number;
+    total_redactions: number;
+    needs_legal_escalation: number;
+    signed_off: number;
+  };
+  requests: PRARequestItem[];
+}> {
+  const res = await fetch(`${API_BASE}/api/cityhall/pra`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`Failed to fetch PRA requests (${res.status})`);
+  return res.json();
+}
+
+export async function submitPRARequestApi(payload: {
+  requester_name: string;
+  requester_org?: string;
+  request_text: string;
+  declared_commercial_purpose: boolean;
+  documents: Array<{ doc_id: string; title: string; content: string }>;
+}): Promise<PRARequestItem> {
+  const res = await fetch(`${API_BASE}/api/cityhall/pra`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "PRA redaction failed" }));
+    throw new Error(err.detail || "PRA redaction failed");
+  }
+  const body = await res.json();
+  return body.request;
+}
+
+export async function signOffPRARequestApi(
+  requestId: string,
+  officerId: string,
+  resolutionNote: string
+): Promise<PRARequestItem> {
+  const res = await fetch(
+    `${API_BASE}/api/cityhall/pra/${encodeURIComponent(requestId)}/sign-off`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        officer_id: officerId,
+        resolution_note: resolutionNote,
+      }),
+    }
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "PRA sign-off blocked" }));
+    throw new Error(err.detail || "PRA sign-off blocked");
+  }
+  const body = await res.json();
+  return body.request;
+}

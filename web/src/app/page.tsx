@@ -15,6 +15,7 @@ import {
   ArrowRight,
   RefreshCw,
   BarChart3,
+  Landmark,
 } from "lucide-react";
 import {
   ApplicationSummary,
@@ -105,6 +106,13 @@ export default function ReviewerDashboardQueuePage() {
           </div>
 
           <div className="flex items-center gap-2.5">
+            <Link
+              href="/cityhall"
+              className="px-3 py-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-xs font-bold flex items-center gap-1.5 text-emerald-300 border border-emerald-500/30"
+            >
+              <Landmark className="w-3.5 h-3.5" />
+              <span>City Hall v2.0: 311 &amp; FOIA</span>
+            </Link>
             <Link
               href="/analytics"
               className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold flex items-center gap-1.5 text-sky-300 border border-slate-700"
