@@ -25,6 +25,11 @@ import numpy as np
 import pymupdf as fitz
 from PIL import Image, ImageFilter
 
+from permit_agent.extraction.pii_guard import (
+    apply_pii_mask_to_crop,
+    detect_pdf_page_pii_bboxes,
+)
+
 
 @dataclass
 class CropInspectionResult:
@@ -38,6 +43,7 @@ class CropInspectionResult:
     extracted_values: dict[str, Any] = field(default_factory=dict)
     confidence: float = 0.0
     diagnostic_note: str = ""
+    pii_regions_masked: int = 0
 
 
 class VisionInspector(Protocol):
@@ -167,8 +173,12 @@ class HybridVisionInspector:
                 diagnostic_note=f"Crop failed legibility threshold ({legibility:.2f} < {self.min_legibility:.2f}): {note}",
             )
 
+        # PRD Section 9 Privacy Guardrail: mask title-block applicant PII before external VLM calls
+        pii_bboxes = detect_pdf_page_pii_bboxes(pdf_path, page_number)
+        sanitized_img, masked_count = apply_pii_mask_to_crop(img, crop_bbox, pii_bboxes)
+
         if self.gemini_key and target_fields:
-            values, conf = self._call_gemini_vlm(img, target_fields)
+            values, conf = self._call_gemini_vlm(sanitized_img, target_fields)
             return CropInspectionResult(
                 page_number=page_number,
                 crop_bbox=crop_bbox,
@@ -180,10 +190,11 @@ class HybridVisionInspector:
                 extracted_values=values,
                 confidence=round(min(conf, legibility), 3),
                 diagnostic_note=note,
+                pii_regions_masked=masked_count,
             )
 
         if self.openai_key and target_fields:
-            values, conf = self._call_openai_vlm(img, target_fields)
+            values, conf = self._call_openai_vlm(sanitized_img, target_fields)
             return CropInspectionResult(
                 page_number=page_number,
                 crop_bbox=crop_bbox,
@@ -195,6 +206,7 @@ class HybridVisionInspector:
                 extracted_values=values,
                 confidence=round(min(conf, legibility), 3),
                 diagnostic_note=note,
+                pii_regions_masked=masked_count,
             )
 
         return CropInspectionResult(
@@ -208,6 +220,7 @@ class HybridVisionInspector:
             extracted_values={},
             confidence=legibility,
             diagnostic_note=f"Legible crop verified ({note}); no external VLM API key configured.",
+            pii_regions_masked=masked_count,
         )
 
     def _call_gemini_vlm(
