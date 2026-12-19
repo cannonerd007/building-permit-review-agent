@@ -66,7 +66,22 @@ npm install
 npm run dev
 ```
 
-Open **http://localhost:3000** to inspect the triage queue, upload new PDF permit packages (with live Seattle GIS parcel lookup), view interactive bounding-box evidence overlays on architectural plan sheets, resolve escalations, edit/export Correction Letters (`.pdf`, `.docx`, `.md`), explore **Time-Saved ROI Analytics (`/analytics`)**, or switch to **City Hall v2.0: 311 Triage & Public Records Redaction (`/cityhall`)**.
+Open **http://localhost:3000** to inspect the triage queue, upload new PDF permit packages (with live Seattle GIS parcel lookup), view interactive bounding-box evidence overlays on architectural plan sheets, resolve escalations, edit/export Correction Letters (`.pdf`, `.docx`, `.md`), explore **Time-Saved ROI Analytics (`/analytics`)**, run the **Applicant Self-Service Pre-Check & Live "What-If" Simulator (`/precheck`)**, or switch to **City Hall v2.0: 311 Triage & Public Records Redaction (`/cityhall`)**.
+
+## Model Context Protocol (MCP) Server (`permit-mcp` — v2.5)
+
+Expose deterministic multi-city permit compliance, Hybrid RAG municipal code search, PDF review, 311 triage, and `RCW 42.56` PRA redaction directly to AI coding/civic agents (Claude Code, Antigravity, Cursor):
+
+```json
+{
+  "mcpServers": {
+    "building-permit-agent": {
+      "command": "uv",
+      "args": ["run", "--directory", "/path/to/building-permit-review-agent", "permit-mcp"]
+    }
+  }
+}
+```
 
 ## Docker Compose Deployment (v1.7)
 
@@ -99,3 +114,4 @@ docker compose up --build
 - [x] Phase 5 (v1.6): Second pluggable Code Pack — **Seattle Residential Decks (`seattle_wa_deck_2026` / SDCI Tip 312 & SRC R312)** with 18"/30"/36" height thresholds, 4" baluster sphere rule, dynamic `/api/code-packs` registry, and multi-permit UI switcher
 - [x] Phase 6 (v1.7): Production Docker Compose packaging (`Dockerfile.api`, `web/Dockerfile`, `docker-compose.yml`, `.env.example`) & GitHub Actions CI (`.github/workflows/ci.yml`) enforcing `pytest`, the 28-case PRD benchmark gate, `npm audit`, and `next build`
 - [x] Phase 7 (v2.0): **City Hall Platform Expansion** — **Seattle 311 Service Request Triage (`SEA-311`)** & **Washington Public Records Act (`RCW 42.56` / FOIA) PII Redaction & Legal-Hold Copilot** (`/cityhall`) sharing the unified `CodePack` + Hybrid RAG + Immutable SQLite Audit architecture
+- [x] Phase 8 (v2.5): **Multi-State Expansion, Applicant Pre-Check Simulator & Native MCP Server** — **City of San Jose, CA ADU Code Pack (`sanjose_ca_adu_2026` / SJMC § 20.80.175 & Cal. Gov. Code § 66314)**, interactive **Applicant Pre-Check & Live "What-If" Dimensional Simulator (`/precheck`)** with cross-city comparison, and native **MCP JSON-RPC 2.0 `stdio` server (`permit-mcp`)**
