@@ -66,7 +66,16 @@ npm install
 npm run dev
 ```
 
-Open **http://localhost:3000** to inspect the triage queue, upload new PDF permit packages, view interactive bounding-box evidence overlays on architectural plan sheets, resolve escalations, edit/export Correction Letters (`.pdf`, `.docx`, `.md`), and complete Plan Examiner sign-off.
+Open **http://localhost:3000** to inspect the triage queue, upload new PDF permit packages (with live Seattle GIS parcel lookup), view interactive bounding-box evidence overlays on architectural plan sheets, resolve escalations, edit/export Correction Letters (`.pdf`, `.docx`, `.md`), explore **Time-Saved ROI Analytics (`/analytics`)**, or switch to **City Hall v2.0: 311 Triage & Public Records Redaction (`/cityhall`)**.
+
+## Docker Compose Deployment (v1.7)
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+- Reviewer Dashboard & City Hall v2.0 UI: **http://localhost:3000**
+- FastAPI Backend & OpenAPI Docs: **http://localhost:8000/docs**
 
 ## Benchmark Results (`seattle_wa_dadu_v1` — 28 Cases)
 
@@ -88,3 +97,5 @@ Open **http://localhost:3000** to inspect the triage queue, upload new PDF permi
 - [x] Phase 3: Architectural notation & DPI/boundary calibration suite, Cycle-2 Resubmission Diffing (`permit-diff` + UI), Time-Saved ROI & Bottleneck Analytics Dashboard (`/analytics`), and Pilot Readiness Report (`docs/PILOT_READINESS_REPORT.md`)
 - [x] Phase 4 (v1.5): Live City of Seattle ArcGIS Parcel/Zoning/ECA Client (`SeattleGISClient`), PDF-only + GIS auto-intake (`--address` / UI live GIS card), Plan-vs-GIS discrepancy detection, and real `seattle.gov` ADUniverse architectural PDF validation
 - [x] Phase 5 (v1.6): Second pluggable Code Pack — **Seattle Residential Decks (`seattle_wa_deck_2026` / SDCI Tip 312 & SRC R312)** with 18"/30"/36" height thresholds, 4" baluster sphere rule, dynamic `/api/code-packs` registry, and multi-permit UI switcher
+- [x] Phase 6 (v1.7): Production Docker Compose packaging (`Dockerfile.api`, `web/Dockerfile`, `docker-compose.yml`, `.env.example`) & GitHub Actions CI (`.github/workflows/ci.yml`) enforcing `pytest`, the 28-case PRD benchmark gate, `npm audit`, and `next build`
+- [x] Phase 7 (v2.0): **City Hall Platform Expansion** — **Seattle 311 Service Request Triage (`SEA-311`)** & **Washington Public Records Act (`RCW 42.56` / FOIA) PII Redaction & Legal-Hold Copilot** (`/cityhall`) sharing the unified `CodePack` + Hybrid RAG + Immutable SQLite Audit architecture
