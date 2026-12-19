@@ -13,6 +13,7 @@ Exposes endpoints for:
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
@@ -26,6 +27,7 @@ from pydantic import BaseModel, Field
 from permit_agent.agent.orchestrator import PermitReviewOrchestrator
 from permit_agent.code_pack import CodePack, get_default_code_pack_dir
 from permit_agent.db.store import ReviewStore, get_default_db_path
+from permit_agent.gis.seattle_gis import SeattleGISClient
 from permit_agent.letter.exporter import (
     export_letter_docx,
     export_letter_markdown,
@@ -73,7 +75,8 @@ def create_app(
     resolved_uploads.mkdir(parents=True, exist_ok=True)
 
     code_pack = CodePack.load(code_pack_dir or get_default_code_pack_dir())
-    orchestrator = PermitReviewOrchestrator(code_pack=code_pack)
+    gis_client = SeattleGISClient()
+    orchestrator = PermitReviewOrchestrator(code_pack=code_pack, gis_client=gis_client)
     store = ReviewStore(db_path=resolved_db)
 
     @asynccontextmanager
@@ -110,6 +113,24 @@ def create_app(
             "disclaimer": GOVERNANCE_DISCLAIMER,
         }
 
+    @app.get("/api/gis/search")
+    def search_seattle_gis_parcels(
+        q: str = Query(min_length=2, description="Seattle street address or King County 10-digit PIN"),
+        limit: int = Query(default=5, ge=1, le=10),
+    ) -> dict[str, Any]:
+        try:
+            parcels = gis_client.search_parcels(q, limit=limit)
+            return {
+                "query": q,
+                "count": len(parcels),
+                "parcels": [p.model_dump() for p in parcels],
+            }
+        except Exception as exc:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Seattle ArcGIS live lookup unavailable: {exc}",
+            ) from exc
+
     @app.get("/api/analytics")
     def get_analytics() -> dict[str, Any]:
         return {
@@ -135,20 +156,23 @@ def create_app(
         plan_pdf: UploadFile = File(...),
         form_json: str | None = Form(default=None),
         form_file: UploadFile | None = File(default=None),
+        site_address: str | None = Form(default=None),
+        parcel_apn: str | None = Form(default=None),
+        applicant_name: str | None = Form(default=None),
+        application_id: str | None = Form(default=None),
+        lookup_live_gis: bool = Form(default=False),
     ) -> dict[str, Any]:
-        # 1. Parse and validate ApplicationForm JSON
-        raw_form_str = form_json
-        if raw_form_str is None and form_file is not None:
-            raw_form_str = (await form_file.read()).decode("utf-8")
-        if not raw_form_str:
-            raise HTTPException(
-                status_code=400,
-                detail="Provide intake form JSON via 'form_json' field or 'form_file' upload.",
-            )
-        try:
-            form = ApplicationForm.model_validate_json(raw_form_str)
-        except Exception as exc:
-            raise HTTPException(status_code=400, detail=f"Invalid ApplicationForm JSON: {exc}") from exc
+        # 1. Parse optional ApplicationForm JSON (PDF-only + GIS mode supported when omitted!)
+        raw_form_str = form_json.strip() if form_json else None
+        if not raw_form_str and form_file is not None:
+            raw_form_str = (await form_file.read()).decode("utf-8").strip()
+
+        form: ApplicationForm | None = None
+        if raw_form_str:
+            try:
+                form = ApplicationForm.model_validate_json(raw_form_str)
+            except Exception as exc:
+                raise HTTPException(status_code=400, detail=f"Invalid ApplicationForm JSON: {exc}") from exc
 
         # 2. Validate PDF integrity before running agent (Section 9 graceful degradation)
         pdf_bytes = await plan_pdf.read()
@@ -178,14 +202,39 @@ def create_app(
         except Exception as exc:
             raise HTTPException(status_code=400, detail=f"Corrupted PDF document: {exc}") from exc
 
-        app_dir = resolved_uploads / form.application_id
+        target_app_id = (
+            (form.application_id if form else None)
+            or (application_id.strip() if application_id and application_id.strip() else None)
+            or f"PERMIT-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}"
+        )
+        if form is not None:
+            form.application_id = target_app_id
+
+        app_dir = resolved_uploads / target_app_id
         app_dir.mkdir(parents=True, exist_ok=True)
         saved_pdf = app_dir / "plan_set.pdf"
         saved_pdf.write_bytes(pdf_bytes)
 
-        artifact = orchestrator.review_application(form=form, pdf_path=saved_pdf)
-        store.upsert_agent_run(form=form, pdf_path=saved_pdf, artifact=artifact)
-        detail = store.get_application_detail(form.application_id)
+        use_gis = bool(lookup_live_gis or site_address or parcel_apn)
+        artifact = orchestrator.review_application(
+            pdf_path=saved_pdf,
+            form=form,
+            site_address=site_address,
+            parcel_apn=parcel_apn,
+            applicant_name=applicant_name,
+            application_id=target_app_id,
+            lookup_live_gis=use_gis,
+        )
+        final_form = form or orchestrator._synthesize_form_from_bundle(
+            bundle=artifact.extraction_bundle,
+            gis_record=artifact.extraction_bundle.gis_record,
+            site_address=site_address,
+            parcel_apn=parcel_apn,
+            applicant_name=applicant_name,
+            application_id=target_app_id,
+        )
+        store.upsert_agent_run(form=final_form, pdf_path=saved_pdf, artifact=artifact)
+        detail = store.get_application_detail(target_app_id)
         return {"disclaimer": GOVERNANCE_DISCLAIMER, **detail}
 
     @app.post("/api/applications/{application_id}/resubmit")

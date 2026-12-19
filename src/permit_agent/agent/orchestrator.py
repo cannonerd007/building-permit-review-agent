@@ -26,6 +26,7 @@ from permit_agent.extraction.extractor import (
     HybridPlanExtractor,
 )
 from permit_agent.extraction.vlm_inspector import VisionInspector
+from permit_agent.gis.seattle_gis import GISParcelRecord, SeattleGISClient
 from permit_agent.letter.generator import (
     generate_correction_letter,
     generate_examiner_triage_memo,
@@ -81,20 +82,28 @@ class PermitReviewOrchestrator:
         self,
         code_pack: CodePack | None = None,
         vision_inspector: VisionInspector | None = None,
-        max_steps: int = 10,
+        gis_client: SeattleGISClient | None = None,
+        max_steps: int = 12,
         reinspection_confidence_threshold: float = 0.80,
     ) -> None:
         self.code_pack = code_pack or CodePack.load(get_default_code_pack_dir())
         self.extractor = HybridPlanExtractor(vision_inspector=vision_inspector)
         self.retriever = HybridCodeRetriever(self.code_pack)
         self.rule_engine = DeterministicRuleEngine(self.code_pack)
+        self.gis_client = gis_client
         self.max_steps = max_steps
         self.reinspect_threshold = reinspection_confidence_threshold
 
     def review_application(
         self,
-        form: ApplicationForm,
         pdf_path: str | Path,
+        form: ApplicationForm | None = None,
+        gis_record: GISParcelRecord | None = None,
+        site_address: str | None = None,
+        parcel_apn: str | None = None,
+        applicant_name: str | None = None,
+        application_id: str | None = None,
+        lookup_live_gis: bool = False,
     ) -> AgentRunArtifact:
         run_t0 = time.perf_counter()
         path = Path(pdf_path)
@@ -125,22 +134,56 @@ class PermitReviewOrchestrator:
             )
 
         # ------------------------------------------------------------------
+        # STEP 0 (Optional): LIVE SEATTLE GIS PARCEL & OVERLAY LOOKUP
+        # ------------------------------------------------------------------
+        if gis_record is None and lookup_live_gis and (site_address or parcel_apn or form):
+            t_gis = time.perf_counter()
+            client = self.gis_client or SeattleGISClient()
+            q_addr = site_address or (form.site_address if form else None)
+            q_apn = parcel_apn or (form.parcel_apn if form else None)
+            try:
+                gis_record = client.lookup_parcel(address=q_addr, parcel_apn=q_apn)
+                gis_summary = (
+                    f"Resolved Seattle GIS parcel APN {gis_record.parcel_apn} "
+                    f"({gis_record.site_address}, zone={gis_record.zoning_district}, "
+                    f"lot={gis_record.lot_area_sqft:.0f} sqft, ECA={gis_record.eca_flag or 'NONE'})."
+                    if gis_record
+                    else f"No matching Seattle GIS parcel found for address='{q_addr}', apn='{q_apn}'."
+                )
+            except Exception as exc:
+                gis_summary = f"Seattle GIS live query unavailable ({exc}); proceeding with PDF/form facts."
+            record_step(
+                state="ACT_GIS_PARCEL_LOOKUP",
+                tool="SeattleGISClient.lookup_parcel",
+                t_start=t_gis,
+                summary=gis_summary,
+                details=gis_record.model_dump() if gis_record else {"address": q_addr, "apn": q_apn},
+            )
+
+        # ------------------------------------------------------------------
         # STEP 1: PLAN
         # ------------------------------------------------------------------
         t0 = time.perf_counter()
         planned_rule_ids = [r.rule_id for r in self.code_pack.rules]
+        plan_zone = (
+            form.zoning_district
+            if form
+            else (gis_record.zoning_district if gis_record else "AUTO_DETECT")
+        )
         record_step(
             state="PLAN",
             tool="build_verification_plan",
             t_start=t0,
             summary=(
-                f"Planned {len(planned_rule_ids)} code checks for {form.permit_type} "
-                f"in zone '{form.zoning_district}' ({self.code_pack.manifest.pack_id} v{self.code_pack.manifest.version})."
+                f"Planned {len(planned_rule_ids)} code checks for detached_adu "
+                f"in zone '{plan_zone}' ({self.code_pack.manifest.pack_id} v{self.code_pack.manifest.version})."
             ),
             details={
                 "code_pack_id": self.code_pack.manifest.pack_id,
                 "code_pack_version": self.code_pack.manifest.version,
                 "planned_rules": planned_rule_ids,
+                "pdf_only_intake": form is None,
+                "gis_enriched": gis_record is not None,
             },
         )
 
@@ -148,7 +191,21 @@ class PermitReviewOrchestrator:
         # STEP 2: ACT — SHEET CLASSIFICATION & PASS-1 VECTOR EXTRACTION
         # ------------------------------------------------------------------
         t0 = time.perf_counter()
-        bundle = self.extractor.extract_pass1_vector(path, form)
+        bundle = self.extractor.extract_pass1_vector(
+            path,
+            form=form,
+            gis_record=gis_record,
+            application_id=application_id,
+        )
+        if form is None:
+            form = self._synthesize_form_from_bundle(
+                bundle=bundle,
+                gis_record=gis_record,
+                site_address=site_address,
+                parcel_apn=parcel_apn,
+                applicant_name=applicant_name,
+                application_id=application_id or bundle.plan_facts.application_id,
+            )
         record_step(
             state="ACT_EXTRACT_PASS1",
             tool="HybridPlanExtractor.extract_pass1_vector",
@@ -381,4 +438,89 @@ class PermitReviewOrchestrator:
             examiner_triage_memo_markdown=memo_md,
             code_pack_version=self.code_pack.manifest.version,
             audit_trail=audit,
+        )
+
+    def _synthesize_form_from_bundle(
+        self,
+        bundle: ExtractionBundle,
+        gis_record: GISParcelRecord | None,
+        site_address: str | None,
+        parcel_apn: str | None,
+        applicant_name: str | None,
+        application_id: str,
+    ) -> ApplicationForm:
+        """Build an ApplicationForm envelope for PDF-only (+ optional GIS) submittals."""
+        f = bundle.plan_facts.facts
+
+        def num(key: str, default: float = 0.0) -> float:
+            return float(f[key].value) if key in f and f[key].value is not None else default
+
+        def boolean(key: str, default: bool = False) -> bool:
+            return bool(f[key].value) if key in f and f[key].value is not None else default
+
+        return ApplicationForm(
+            application_id=application_id,
+            site_address=site_address
+            or (gis_record.site_address if gis_record else "Address Not Declared (PDF-Only Upload)"),
+            parcel_apn=parcel_apn
+            or (gis_record.parcel_apn if gis_record else "UNSPECIFIED"),
+            zoning_district=str(
+                f["zoning_district"].value
+                if "zoning_district" in f
+                else (gis_record.zoning_district if gis_record else "NR3")
+            ),
+            applicant_name=applicant_name or "Applicant (PDF Submittal)",
+            applicant_signed=boolean("applicant_signed", True),
+            lot_area_sqft=num(
+                "lot_area_sqft",
+                gis_record.lot_area_sqft if gis_record else 5000.0,
+            ),
+            existing_house_footprint_sqft=num(
+                "existing_house_footprint_sqft",
+                gis_record.existing_house_footprint_sqft if gis_record else 0.0,
+            ),
+            existing_other_structures_footprint_sqft=num(
+                "existing_other_structures_footprint_sqft",
+                gis_record.existing_other_structures_footprint_sqft if gis_record else 0.0,
+            ),
+            existing_adu_count=int(
+                f["existing_adu_count"].value
+                if "existing_adu_count" in f
+                else (gis_record.existing_adu_count if gis_record else 0)
+            ),
+            proposed_dadu_footprint_sqft=num("proposed_dadu_footprint_sqft", 0.0),
+            proposed_dadu_gfa_sqft=num("proposed_dadu_gfa_sqft", 0.0),
+            attached_garage_sqft=num("attached_garage_sqft", 0.0),
+            bike_storage_sqft=num("bike_storage_sqft", 0.0),
+            proposed_base_height_ft=num("proposed_base_height_ft", 0.0),
+            proposed_ridge_height_ft=num("proposed_ridge_height_ft", 0.0),
+            roof_pitch_rise_per_12=num("roof_pitch_rise_per_12", 0.0),
+            front_setback_ft=num("front_setback_ft", 0.0),
+            rear_setback_ft=num("rear_setback_ft", 0.0),
+            side_setback_min_ft=num("side_setback_min_ft", 0.0),
+            side_setback_avg_ft=num("side_setback_avg_ft", 0.0),
+            building_separation_ft=num("building_separation_ft", 0.0),
+            pedestrian_path_width_ft=num("pedestrian_path_width_ft", 0.0),
+            off_street_parking_spaces_proposed=int(
+                f["off_street_parking_spaces_proposed"].value
+                if "off_street_parking_spaces_proposed" in f
+                else 0
+            ),
+            abuts_alley=boolean(
+                "abuts_alley",
+                gis_record.abuts_alley if gis_record else False,
+            ),
+            is_garage_conversion=boolean("is_garage_conversion", False),
+            eca_flag=(
+                f["eca_flag"].value
+                if "eca_flag" in f
+                else (gis_record.eca_flag if gis_record else None)
+            ),
+            exceptional_tree_conflict=boolean("exceptional_tree_conflict", False),
+            historic_or_shoreline_overlay=(
+                f["historic_or_shoreline_overlay"].value
+                if "historic_or_shoreline_overlay" in f
+                else (gis_record.historic_or_shoreline_overlay if gis_record else None)
+            ),
+            average_grade_method_ambiguous=boolean("average_grade_method_ambiguous", False),
         )

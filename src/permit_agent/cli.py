@@ -15,28 +15,45 @@ from permit_agent.schemas import ApplicationForm, ReviewOutput
 
 
 def review_single_cli() -> None:
-    parser = argparse.ArgumentParser(description="Run Permit Review Agent on a single application package.")
+    parser = argparse.ArgumentParser(
+        description="Run Permit Review Agent on a single application package or raw PDF + Seattle address."
+    )
     parser.add_argument("--case-dir", type=Path, help="Directory containing application_form.json and plan_set.pdf.")
-    parser.add_argument("--form", type=Path, help="Path to application_form.json.")
-    parser.add_argument("--pdf", type=Path, help="Path to plan_set.pdf.")
+    parser.add_argument("--form", type=Path, help="Optional path to application_form.json.")
+    parser.add_argument("--pdf", type=Path, help="Path to architectural plan_set.pdf.")
+    parser.add_argument("--address", type=str, help="Seattle street address for live GIS parcel & ECA lookup.")
+    parser.add_argument("--apn", type=str, help="King County 10-digit Parcel PIN / APN for live GIS lookup.")
+    parser.add_argument("--app-id", type=str, help="Optional custom Application ID for PDF-only review.")
+    parser.add_argument("--live-gis", action="store_true", help="Enable live Seattle ArcGIS parcel lookup.")
     parser.add_argument("--code-pack-dir", type=Path, default=get_default_code_pack_dir())
     parser.add_argument("--out-dir", type=Path, help="Optional directory to write JSON, letter, memo, and audit trail.")
     args = parser.parse_args()
 
+    form: ApplicationForm | None = None
     if args.case_dir:
         form_path = args.case_dir / "application_form.json"
         pdf_path = args.case_dir / "plan_set.pdf"
-    elif args.form and args.pdf:
-        form_path = args.form
+        if form_path.exists():
+            form = ApplicationForm.model_validate_json(form_path.read_text(encoding="utf-8"))
+    elif args.pdf:
         pdf_path = args.pdf
+        if args.form:
+            form = ApplicationForm.model_validate_json(args.form.read_text(encoding="utf-8"))
     else:
-        parser.error("Provide either --case-dir or both --form and --pdf.")
+        parser.error("Provide --case-dir or --pdf (with optional --form, --address, or --apn).")
         return
 
     code_pack = CodePack.load(args.code_pack_dir)
     orchestrator = PermitReviewOrchestrator(code_pack=code_pack)
-    form = ApplicationForm.model_validate_json(form_path.read_text(encoding="utf-8"))
-    artifact = orchestrator.review_application(form=form, pdf_path=pdf_path)
+    use_gis = bool(args.live_gis or args.address or args.apn)
+    artifact = orchestrator.review_application(
+        pdf_path=pdf_path,
+        form=form,
+        site_address=args.address,
+        parcel_apn=args.apn,
+        application_id=args.app_id,
+        lookup_live_gis=use_gis,
+    )
 
     print(artifact.review_output.correction_letter_markdown)
 

@@ -807,6 +807,40 @@ class ReviewStore:
             reverse=True,
         )
 
+        # Dynamically load latest computed benchmark scorecard from disk if available
+        repo_root = Path(__file__).resolve().parents[3]
+        scorecard_path = (
+            repo_root
+            / "benchmarks"
+            / "seattle_wa_dadu_v1"
+            / "runs"
+            / "phase1_agent"
+            / "scorecard.json"
+        )
+        if scorecard_path.exists():
+            sc_raw = json.loads(scorecard_path.read_text(encoding="utf-8"))
+            bench_cal = {
+                "benchmark_id": sc_raw.get("benchmark_id", "seattle_wa_dadu_v1"),
+                "cases_evaluated": int(sc_raw.get("evaluated_cases", 28)),
+                "violation_recall_pct": round(float(sc_raw.get("violation_recall", 1.0)) * 100.0, 1),
+                "violation_precision_pct": round(float(sc_raw.get("violation_precision", 1.0)) * 100.0, 1),
+                "citation_accuracy_pct": round(float(sc_raw.get("citation_accuracy", 1.0)) * 100.0, 1),
+                "escalation_calibration_pct": round(float(sc_raw.get("escalation_calibration", 1.0)) * 100.0, 1),
+                "linear_mae_ft": round(float(sc_raw.get("linear_mae_ft", 0.0)), 3),
+                "area_mape_pct": round(float(sc_raw.get("area_mape_pct", 0.0)), 2),
+            }
+        else:
+            bench_cal = {
+                "benchmark_id": "seattle_wa_dadu_v1",
+                "cases_evaluated": 0,
+                "violation_recall_pct": 0.0,
+                "violation_precision_pct": 0.0,
+                "citation_accuracy_pct": 0.0,
+                "escalation_calibration_pct": 0.0,
+                "linear_mae_ft": 0.0,
+                "area_mape_pct": 0.0,
+            }
+
         return {
             "roi": {
                 "total_applications_reviewed": total,
@@ -829,14 +863,5 @@ class ReviewStore:
             "disposition_breakdown": disposition_counts,
             "zone_breakdown": zone_counts,
             "rule_bottlenecks": leaderboard,
-            "benchmark_calibration": {
-                "benchmark_id": "seattle_wa_dadu_v1",
-                "cases_evaluated": 28,
-                "violation_recall_pct": 100.0,
-                "violation_precision_pct": 100.0,
-                "citation_accuracy_pct": 100.0,
-                "escalation_calibration_pct": 100.0,
-                "linear_mae_ft": 0.0,
-                "area_mape_pct": 0.0,
-            },
+            "benchmark_calibration": bench_cal,
         }
