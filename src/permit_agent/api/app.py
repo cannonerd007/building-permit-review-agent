@@ -25,7 +25,11 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from permit_agent.agent.orchestrator import PermitReviewOrchestrator
-from permit_agent.code_pack import CodePack, get_default_code_pack_dir
+from permit_agent.code_pack import (
+    CodePack,
+    discover_code_packs,
+    get_default_code_pack_dir,
+)
 from permit_agent.db.store import ReviewStore, get_default_db_path
 from permit_agent.gis.seattle_gis import SeattleGISClient
 from permit_agent.letter.exporter import (
@@ -75,9 +79,28 @@ def create_app(
     resolved_uploads.mkdir(parents=True, exist_ok=True)
 
     code_pack = CodePack.load(code_pack_dir or get_default_code_pack_dir())
+    all_packs = discover_code_packs()
+    if code_pack.manifest.pack_id not in all_packs:
+        all_packs[code_pack.manifest.pack_id] = code_pack
     gis_client = SeattleGISClient()
-    orchestrator = PermitReviewOrchestrator(code_pack=code_pack, gis_client=gis_client)
+    orchestrators_by_permit_type: dict[str, PermitReviewOrchestrator] = {
+        p.manifest.permit_type: PermitReviewOrchestrator(code_pack=p, gis_client=gis_client)
+        for p in all_packs.values()
+    }
+    orchestrator = orchestrators_by_permit_type.get(
+        code_pack.manifest.permit_type,
+        PermitReviewOrchestrator(code_pack=code_pack, gis_client=gis_client),
+    )
     store = ReviewStore(db_path=resolved_db)
+
+    def resolve_orchestrator(permit_type: str) -> PermitReviewOrchestrator:
+        orch = orchestrators_by_permit_type.get(permit_type)
+        if orch is None:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unsupported permit_type '{permit_type}'. Supported: {sorted(orchestrators_by_permit_type.keys())}",
+            )
+        return orch
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -100,6 +123,13 @@ def create_app(
         allow_headers=["*"],
     )
 
+    @app.get("/api/code-packs")
+    def list_code_packs() -> dict[str, Any]:
+        return {
+            "count": len(all_packs),
+            "code_packs": [p.manifest.model_dump() for p in all_packs.values()],
+        }
+
     @app.get("/api/health")
     def health() -> dict[str, Any]:
         return {
@@ -109,6 +139,7 @@ def create_app(
             "jurisdiction_name": code_pack.manifest.jurisdiction_name,
             "permit_type_name": code_pack.manifest.permit_type_name,
             "rule_count": len(code_pack.rules),
+            "registered_code_packs": sorted(all_packs.keys()),
             "application_count": store.count_applications(),
             "disclaimer": GOVERNANCE_DISCLAIMER,
         }
@@ -141,11 +172,13 @@ def create_app(
     @app.get("/api/applications")
     def list_applications(
         disposition: str | None = Query(default=None),
+        permit_type: str | None = Query(default=None),
         signed_off_only: bool = Query(default=False),
         search: str | None = Query(default=None),
     ) -> dict[str, Any]:
         data = store.list_applications(
             disposition_filter=disposition,
+            permit_type_filter=permit_type,
             signed_off_only=signed_off_only,
             search=search,
         )
@@ -156,6 +189,7 @@ def create_app(
         plan_pdf: UploadFile = File(...),
         form_json: str | None = Form(default=None),
         form_file: UploadFile | None = File(default=None),
+        permit_type: str | None = Form(default=None),
         site_address: str | None = Form(default=None),
         parcel_apn: str | None = Form(default=None),
         applicant_name: str | None = Form(default=None),
@@ -215,8 +249,13 @@ def create_app(
         saved_pdf = app_dir / "plan_set.pdf"
         saved_pdf.write_bytes(pdf_bytes)
 
+        resolved_ptype = permit_type or (form.permit_type if form else "detached_adu")
+        active_orch = resolve_orchestrator(resolved_ptype)
+        if form is not None:
+            form.permit_type = resolved_ptype
+
         use_gis = bool(lookup_live_gis or site_address or parcel_apn)
-        artifact = orchestrator.review_application(
+        artifact = active_orch.review_application(
             pdf_path=saved_pdf,
             form=form,
             site_address=site_address,
@@ -225,7 +264,7 @@ def create_app(
             application_id=target_app_id,
             lookup_live_gis=use_gis,
         )
-        final_form = form or orchestrator._synthesize_form_from_bundle(
+        final_form = form or active_orch._synthesize_form_from_bundle(
             bundle=artifact.extraction_bundle,
             gis_record=artifact.extraction_bundle.gis_record,
             site_address=site_address,
@@ -266,7 +305,8 @@ def create_app(
         saved_pdf = app_dir / "plan_set_cycle2.pdf"
         saved_pdf.write_bytes(pdf_bytes)
 
-        artifact = orchestrator.review_application(form=form, pdf_path=saved_pdf)
+        active_orch = resolve_orchestrator(form.permit_type)
+        artifact = active_orch.review_application(form=form, pdf_path=saved_pdf)
         updated_detail, diff_report = store.record_resubmission(
             application_id=application_id,
             form=form,

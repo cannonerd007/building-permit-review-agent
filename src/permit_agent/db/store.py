@@ -270,6 +270,7 @@ class ReviewStore:
     def list_applications(
         self,
         disposition_filter: str | None = None,
+        permit_type_filter: str | None = None,
         signed_off_only: bool = False,
         search: str | None = None,
     ) -> dict[str, Any]:
@@ -296,9 +297,13 @@ class ReviewStore:
 
         for r in all_rows:
             ro = json.loads(r["review_output_json"])
+            row_permit_type = ro.get("permit_type", "detached_adu")
             if ro.get("latency_seconds") is not None:
                 latencies.append(float(ro["latency_seconds"]))
 
+            if permit_type_filter and permit_type_filter != "ALL":
+                if row_permit_type != permit_type_filter:
+                    continue
             if signed_off_only and int(r["signed_off"]) != 1:
                 continue
             if disposition_filter and disposition_filter != "ALL":
@@ -307,7 +312,7 @@ class ReviewStore:
             if q:
                 haystack = (
                     f"{r['application_id']} {r['site_address']} "
-                    f"{r['parcel_apn']} {r['zoning_district']} {r['applicant_name']}"
+                    f"{r['parcel_apn']} {r['zoning_district']} {r['applicant_name']} {row_permit_type}"
                 ).lower()
                 if q not in haystack:
                     continue
@@ -315,6 +320,7 @@ class ReviewStore:
             items.append(
                 {
                     "application_id": r["application_id"],
+                    "permit_type": row_permit_type,
                     "site_address": r["site_address"],
                     "parcel_apn": r["parcel_apn"],
                     "zoning_district": r["zoning_district"],

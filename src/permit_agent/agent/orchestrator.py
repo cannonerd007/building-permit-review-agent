@@ -460,6 +460,8 @@ class PermitReviewOrchestrator:
 
         return ApplicationForm(
             application_id=application_id,
+            jurisdiction=self.code_pack.manifest.jurisdiction,
+            permit_type=self.code_pack.manifest.permit_type,
             site_address=site_address
             or (gis_record.site_address if gis_record else "Address Not Declared (PDF-Only Upload)"),
             parcel_apn=parcel_apn
@@ -511,6 +513,15 @@ class PermitReviewOrchestrator:
                 gis_record.abuts_alley if gis_record else False,
             ),
             is_garage_conversion=boolean("is_garage_conversion", False),
+            proposed_deck_area_sqft=num("proposed_deck_area_sqft", 0.0),
+            deck_height_above_grade_in=num("deck_height_above_grade_in", 0.0),
+            guardrail_height_in=float(f["guardrail_height_in"].value)
+            if "guardrail_height_in" in f and f["guardrail_height_in"].value is not None
+            else None,
+            baluster_spacing_in=float(f["baluster_spacing_in"].value)
+            if "baluster_spacing_in" in f and f["baluster_spacing_in"].value is not None
+            else None,
+            deck_is_covered=boolean("deck_is_covered", False),
             eca_flag=(
                 f["eca_flag"].value
                 if "eca_flag" in f

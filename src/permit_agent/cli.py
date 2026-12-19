@@ -7,7 +7,11 @@ import json
 from pathlib import Path
 
 from permit_agent.agent.orchestrator import PermitReviewOrchestrator
-from permit_agent.code_pack import CodePack, get_default_code_pack_dir
+from permit_agent.code_pack import (
+    CodePack,
+    get_code_pack_for_permit_type,
+    get_default_code_pack_dir,
+)
 from permit_agent.diff.resubmission import compare_review_cycles
 from permit_agent.eval.cli import load_benchmark_cases
 from permit_agent.eval.metrics import evaluate_predictions, format_scorecard_markdown
@@ -24,8 +28,15 @@ def review_single_cli() -> None:
     parser.add_argument("--address", type=str, help="Seattle street address for live GIS parcel & ECA lookup.")
     parser.add_argument("--apn", type=str, help="King County 10-digit Parcel PIN / APN for live GIS lookup.")
     parser.add_argument("--app-id", type=str, help="Optional custom Application ID for PDF-only review.")
+    parser.add_argument(
+        "--permit-type",
+        type=str,
+        default=None,
+        choices=["detached_adu", "residential_deck"],
+        help="Permit type Code Pack to apply (default: detached_adu or form.permit_type).",
+    )
     parser.add_argument("--live-gis", action="store_true", help="Enable live Seattle ArcGIS parcel lookup.")
-    parser.add_argument("--code-pack-dir", type=Path, default=get_default_code_pack_dir())
+    parser.add_argument("--code-pack-dir", type=Path, default=None)
     parser.add_argument("--out-dir", type=Path, help="Optional directory to write JSON, letter, memo, and audit trail.")
     args = parser.parse_args()
 
@@ -43,7 +54,11 @@ def review_single_cli() -> None:
         parser.error("Provide --case-dir or --pdf (with optional --form, --address, or --apn).")
         return
 
-    code_pack = CodePack.load(args.code_pack_dir)
+    if args.code_pack_dir is not None:
+        code_pack = CodePack.load(args.code_pack_dir)
+    else:
+        resolved_permit_type = args.permit_type or (form.permit_type if form else "detached_adu")
+        code_pack = get_code_pack_for_permit_type(resolved_permit_type)
     orchestrator = PermitReviewOrchestrator(code_pack=code_pack)
     use_gis = bool(args.live_gis or args.address or args.apn)
     artifact = orchestrator.review_application(
