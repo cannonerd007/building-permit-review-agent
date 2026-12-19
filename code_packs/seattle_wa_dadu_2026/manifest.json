@@ -6,7 +6,7 @@
   "permit_type_name": "Detached Accessory Dwelling Unit (DADU)",
   "version": "2026.1.0",
   "effective_date": "2026-01-01",
-  "supported_zones": ["NR1", "NR2", "NR3", "RSL"],
+  "supported_zones": ["NR", "NR1", "NR2", "NR3", "RSL"],
   "corpus_files": [
     "corpus/smc_23_42_022_adu.md",
     "corpus/smc_23_44_nr_standards.md",

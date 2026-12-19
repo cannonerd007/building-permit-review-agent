@@ -57,13 +57,13 @@
     "rule_id": "ELIG_ZONING_DISTRICT",
     "category": "ELIGIBILITY",
     "title": "Permitted Residential Zoning District",
-    "description": "Detached ADUs are permitted outright in NR1, NR2, NR3, and RSL zones.",
+    "description": "Detached ADUs are permitted outright in NR (Neighborhood Residential), NR1, NR2, NR3, and RSL zones.",
     "section_id": "SMC 23.42.022.A.1",
     "corpus_file": "corpus/smc_23_42_022_adu.md",
-    "excerpt": "Accessory dwelling units (ADUs), including Detached Accessory Dwelling Units (DADUs), are permitted outright as an accessory use to a principal residential dwelling unit on any lot located in NR1, NR2, NR3, or RSL zones.",
+    "excerpt": "Accessory dwelling units (ADUs), including Detached Accessory Dwelling Units (DADUs), are permitted outright as an accessory use to a principal residential dwelling unit on any lot located in NR, NR1, NR2, NR3, or RSL zones.",
     "severity": "BLOCKING",
     "parameters": {
-      "permitted_zones": ["NR1", "NR2", "NR3", "RSL"]
+      "permitted_zones": ["NR", "NR1", "NR2", "NR3", "RSL"]
     },
     "exceptions": [],
     "escalation_conditions": [
