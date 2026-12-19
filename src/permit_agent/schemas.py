@@ -83,22 +83,29 @@ class ApplicationForm(BaseModel):
     existing_house_footprint_sqft: float
     existing_other_structures_footprint_sqft: float = 0.0
     existing_adu_count: int = 0
-    proposed_dadu_footprint_sqft: float
-    proposed_dadu_gfa_sqft: float
+    proposed_dadu_footprint_sqft: float = 0.0
+    proposed_dadu_gfa_sqft: float = 0.0
     attached_garage_sqft: float = 0.0
     bike_storage_sqft: float = 0.0
-    proposed_base_height_ft: float
-    proposed_ridge_height_ft: float
+    proposed_base_height_ft: float = 0.0
+    proposed_ridge_height_ft: float = 0.0
     roof_pitch_rise_per_12: float = 0.0
-    front_setback_ft: float
-    rear_setback_ft: float
-    side_setback_min_ft: float
-    side_setback_avg_ft: float
-    building_separation_ft: float
+    front_setback_ft: float = 0.0
+    rear_setback_ft: float = 0.0
+    side_setback_min_ft: float = 0.0
+    side_setback_avg_ft: float = 0.0
+    building_separation_ft: float = 0.0
     pedestrian_path_width_ft: float = 3.5
     off_street_parking_spaces_proposed: int = 0
     abuts_alley: bool = False
     is_garage_conversion: bool = False
+
+    # Residential Deck metrics (SDCI Tip 312 / SRC R312)
+    proposed_deck_area_sqft: float = 0.0
+    deck_height_above_grade_in: float = 0.0
+    guardrail_height_in: Optional[float] = None
+    baluster_spacing_in: Optional[float] = None
+    deck_is_covered: bool = False
 
     # Site overlays / environmental disclosures
     eca_flag: Optional[str] = None

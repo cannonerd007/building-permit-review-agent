@@ -1,0 +1,191 @@
+[
+  {
+    "rule_id": "DECK_COMP_SHEETS",
+    "category": "COMPLETENESS",
+    "title": "Required Deck Drawing Sheets (Site Plan & Elevations)",
+    "description": "Deck plan set must include SITE_PLAN and ELEVATIONS sheets.",
+    "section_id": "SDCI Tip 312 §1.1",
+    "corpus_file": "corpus/sdci_tip_312_decks.md",
+    "excerpt": "A complete permit submittal package for a residential deck must include Site Plan (SITE_PLAN) and Exterior Elevations / Deck Section (ELEVATIONS).",
+    "severity": "BLOCKING",
+    "parameters": {
+      "required_sheets": ["SITE_PLAN", "ELEVATIONS"]
+    },
+    "exceptions": [],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "DECK_COMP_SITE_ANNOTATIONS",
+    "category": "COMPLETENESS",
+    "title": "Site Plan Annotations & Scan Legibility",
+    "description": "Site plan must legibly display North arrow, drawing scale, and readable dimensions.",
+    "section_id": "SDCI Tip 103 §2.1",
+    "corpus_file": "corpus/smc_25_09_overlays_submittal.md",
+    "excerpt": "Every submitted SITE_PLAN sheet must legibly display a North arrow, drawing scale, parcel boundaries, and legible setback/footprint callouts.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "require_north_arrow": true,
+      "require_scale": true,
+      "min_confidence": 0.75
+    },
+    "exceptions": [],
+    "escalation_conditions": ["Low-DPI blurred raster scan triggers ESCALATE."]
+  },
+  {
+    "rule_id": "DECK_COMP_SIGNATURE",
+    "category": "COMPLETENESS",
+    "title": "Application Signature & Form-to-Plan Consistency",
+    "description": "Application must be signed and consistent with drawn deck dimensions.",
+    "section_id": "SDCI Tip 312 §1.2",
+    "corpus_file": "corpus/sdci_tip_312_decks.md",
+    "excerpt": "The residential deck permit application must be signed by the property owner or authorized agent, with no material form-vs-plan discrepancies.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "require_signature": true
+    },
+    "exceptions": [],
+    "escalation_conditions": ["Form-vs-plan discrepancy triggers ESCALATE."]
+  },
+  {
+    "rule_id": "DECK_PERMIT_THRESHOLD",
+    "category": "ELIGIBILITY",
+    "title": "18-Inch Deck Permit & Setback Threshold",
+    "description": "Evaluates whether the deck exceeds the 18.0-inch above-grade permit threshold.",
+    "section_id": "SRC R105.2 & SDCI Tip 312 §2.1",
+    "corpus_file": "corpus/sdci_tip_312_decks.md",
+    "excerpt": "An uncovered residential deck <= 18.0 inches above grade outside ECAs is generally permit-exempt; decks > 18.0 inches require a permit and setback compliance.",
+    "severity": "INFO",
+    "parameters": {
+      "permit_threshold_in": 18.0
+    },
+    "exceptions": ["Decks <= 18.0 inches above grade outside ECAs are exempt from building permit and yard setbacks."],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "DECK_LOT_COVERAGE",
+    "category": "LOT_COVERAGE",
+    "title": "36-Inch Deck Lot Coverage Threshold (50% Cap)",
+    "description": "Uncovered decks <= 36 inches above grade are excluded from lot coverage; decks > 36 inches (or covered) count toward the 50.0% maximum.",
+    "section_id": "SMC 23.44.010.A & SDCI Tip 312 §2.2",
+    "corpus_file": "corpus/sdci_tip_312_decks.md",
+    "excerpt": "Uncovered decks <= 36.0 inches above grade are excluded from lot coverage; decks > 36.0 inches (or covered decks) count toward the 50.0% maximum lot coverage cap.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "coverage_height_trigger_in": 36.0,
+      "max_lot_coverage_pct": 50.0
+    },
+    "exceptions": ["Uncovered decks <= 36.0 inches above grade are exempt from lot coverage."],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "DECK_SETBACK_FRONT",
+    "category": "SETBACKS",
+    "title": "Deck Front Yard Setback (15 ft if > 18\" High)",
+    "description": "Decks > 18.0 inches above grade require at least 15.0 ft front yard setback.",
+    "section_id": "SMC 23.44.014.A & SDCI Tip 312 §3.1",
+    "corpus_file": "corpus/sdci_tip_312_decks.md",
+    "excerpt": "Any residential deck exceeding 18.0 inches above grade shall not project into the required 15.0-foot front yard setback.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "height_trigger_in": 18.0,
+      "min_front_setback_ft": 15.0
+    },
+    "exceptions": ["Uncovered decks <= 18.0 inches above grade are exempt."],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "DECK_SETBACK_REAR",
+    "category": "SETBACKS",
+    "title": "Deck Rear Yard Setback (5 ft / 0 ft Alley if > 18\" High)",
+    "description": "Decks > 18.0 inches above grade require 5.0 ft rear setback (0.0 ft if abutting public alley).",
+    "section_id": "SMC 23.44.014.B & SDCI Tip 312 §3.2",
+    "corpus_file": "corpus/sdci_tip_312_decks.md",
+    "excerpt": "Any residential deck exceeding 18.0 inches above grade must maintain a 5.0-foot rear setback (0.0 feet if abutting a dedicated public alley).",
+    "severity": "BLOCKING",
+    "parameters": {
+      "height_trigger_in": 18.0,
+      "standard_rear_setback_ft": 5.0,
+      "alley_rear_setback_ft": 0.0
+    },
+    "exceptions": ["0.0 ft rear setback when abutting alley; exempt if uncovered <= 18.0 inches high."],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "DECK_SETBACK_SIDE",
+    "category": "SETBACKS",
+    "title": "Deck Side Yard Setback (5 ft if > 18\" High)",
+    "description": "Decks > 18.0 inches above grade require at least 5.0 ft side yard setback.",
+    "section_id": "SMC 23.44.014.C & SDCI Tip 312 §3.3",
+    "corpus_file": "corpus/sdci_tip_312_decks.md",
+    "excerpt": "Any residential deck exceeding 18.0 inches above grade must maintain at least a 5.0-foot interior side yard setback.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "height_trigger_in": 18.0,
+      "min_side_setback_ft": 5.0
+    },
+    "exceptions": ["Uncovered decks <= 18.0 inches above grade are exempt."],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "DECK_GUARDRAIL_HEIGHT",
+    "category": "HEIGHT",
+    "title": "Safety Guardrail Height (>= 36\" if Deck > 30\" High)",
+    "description": "Decks > 30.0 inches above grade require a safety guardrail at least 36.0 inches tall.",
+    "section_id": "SRC R312.1.1 & SDCI Tip 312 §4.1",
+    "corpus_file": "corpus/src_r312_guards_safety.md",
+    "excerpt": "Guards are required for open-sided deck surfaces > 30.0 inches above grade and must be at least 36.0 inches tall.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "guard_trigger_height_in": 30.0,
+      "min_guardrail_height_in": 36.0
+    },
+    "exceptions": ["Decks <= 30.0 inches above grade do not require guardrails."],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "DECK_BALUSTER_SPACING",
+    "category": "HEIGHT",
+    "title": "Guardrail Baluster 4-Inch Sphere Rule",
+    "description": "Where guardrails are required (> 30\" high), clear baluster openings must be < 4.0 inches.",
+    "section_id": "SRC R312.1.3 & SDCI Tip 312 §4.2",
+    "corpus_file": "corpus/src_r312_guards_safety.md",
+    "excerpt": "Required guards shall not have openings allowing passage of a 4.0-inch diameter sphere (clear spacing must be < 4.0 inches).",
+    "severity": "BLOCKING",
+    "parameters": {
+      "guard_trigger_height_in": 30.0,
+      "max_opening_exclusive_in": 4.0
+    },
+    "exceptions": ["Not required when deck height <= 30.0 inches above grade."],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "DECK_ESC_ECA_TREES",
+    "category": "OVERLAY_DISCRETIONARY",
+    "title": "Environmentally Critical Areas (ECA) & Exceptional Tree Review",
+    "description": "Any deck (even <= 18 inches high) inside an ECA or Exceptional Tree zone requires specialist escalation.",
+    "section_id": "SMC 25.09.012 & SMC 25.11.060",
+    "corpus_file": "corpus/smc_25_09_overlays_submittal.md",
+    "excerpt": "Even low residential decks (<= 18.0 inches) lose permit exemptions inside an ECA or Tier 1/Tier 2 Exceptional Tree Protection Area and must ESCALATE.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "trigger_fields": ["eca_flag", "exceptional_tree_conflict"]
+    },
+    "exceptions": [],
+    "escalation_conditions": ["Non-null eca_flag or exceptional_tree_conflict == true requires ESCALATE."]
+  },
+  {
+    "rule_id": "DECK_ESC_HISTORIC_SHORELINE",
+    "category": "OVERLAY_DISCRETIONARY",
+    "title": "Shoreline District & Historic / Landmark Overlay Review",
+    "description": "Decks within Shoreline or Historic/Landmark District overlays require discretionary escalation.",
+    "section_id": "SMC 23.60A.012 & SMC 25.12.350",
+    "corpus_file": "corpus/smc_25_09_overlays_submittal.md",
+    "excerpt": "Any residential deck located within a Shoreline District overlay or designated Historic/Landmark District requires discretionary review and must ESCALATE.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "trigger_field": "historic_or_shoreline_overlay"
+    },
+    "exceptions": [],
+    "escalation_conditions": ["Non-null historic_or_shoreline_overlay requires ESCALATE."]
+  }
+]

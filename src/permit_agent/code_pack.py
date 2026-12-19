@@ -95,7 +95,43 @@ class CodePack:
         return section_id.strip() in self.sections
 
 
+def get_code_packs_root() -> Path:
+    repo_root = Path(__file__).resolve().parents[2]
+    return repo_root / "code_packs"
+
+
 def get_default_code_pack_dir() -> Path:
     """Locate the default Seattle WA Detached ADU 2026 Code Pack directory."""
-    repo_root = Path(__file__).resolve().parents[2]
-    return repo_root / "code_packs" / "seattle_wa_dadu_2026"
+    return get_code_packs_root() / "seattle_wa_dadu_2026"
+
+
+def discover_code_packs(code_packs_root: str | Path | None = None) -> dict[str, CodePack]:
+    """Auto-discover and load all valid pluggable Code Packs under `code_packs/`."""
+    root = Path(code_packs_root) if code_packs_root else get_code_packs_root()
+    packs: dict[str, CodePack] = {}
+    if not root.exists():
+        return packs
+    for manifest_file in sorted(root.glob("*/manifest.json")):
+        pack = CodePack.load(manifest_file.parent)
+        packs[pack.manifest.pack_id] = pack
+    return packs
+
+
+def get_code_pack_for_permit_type(
+    permit_type: str = "detached_adu",
+    jurisdiction: str = "seattle_wa",
+    code_packs_root: str | Path | None = None,
+) -> CodePack:
+    """Resolve the active CodePack matching `(jurisdiction, permit_type)`."""
+    packs = discover_code_packs(code_packs_root)
+    for pack in packs.values():
+        if (
+            pack.manifest.permit_type == permit_type
+            and pack.manifest.jurisdiction == jurisdiction
+        ):
+            return pack
+    available = [(p.manifest.jurisdiction, p.manifest.permit_type) for p in packs.values()]
+    raise KeyError(
+        f"No CodePack registered for jurisdiction='{jurisdiction}', permit_type='{permit_type}'. "
+        f"Available: {available}"
+    )

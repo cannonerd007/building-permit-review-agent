@@ -1,0 +1,16 @@
+{
+  "pack_id": "seattle_wa_deck_2026",
+  "jurisdiction": "seattle_wa",
+  "jurisdiction_name": "City of Seattle, WA",
+  "permit_type": "residential_deck",
+  "permit_type_name": "Residential Deck (SDCI Tip 312)",
+  "version": "2026.1.0",
+  "effective_date": "2026-01-01",
+  "supported_zones": ["NR", "NR1", "NR2", "NR3", "RSL"],
+  "corpus_files": [
+    "corpus/sdci_tip_312_decks.md",
+    "corpus/src_r312_guards_safety.md",
+    "corpus/smc_25_09_overlays_submittal.md"
+  ],
+  "rule_count": 12
+}
