@@ -131,6 +131,73 @@ def check_height_limits(
     }
 
 
+def check_deck_guardrail(
+    deck_height_above_grade_in: float,
+    guardrail_height_in: float | None,
+    trigger_height_in: float = 30.0,
+    min_guardrail_height_in: float = 36.0,
+) -> dict[str, Any]:
+    """Deterministic SRC R312.1.1 deck guardrail height verifier."""
+    required = deck_height_above_grade_in > trigger_height_in + 1e-6
+    if not required:
+        return {
+            "tool": "check_deck_guardrail",
+            "deck_height_above_grade_in": round(deck_height_above_grade_in, 2),
+            "guardrail_required": False,
+            "guardrail_height_in": guardrail_height_in,
+            "min_guardrail_height_in": min_guardrail_height_in,
+            "verdict": "PASS",
+        }
+    actual = float(guardrail_height_in or 0.0)
+    passed = actual + 1e-6 >= min_guardrail_height_in
+    return {
+        "tool": "check_deck_guardrail",
+        "deck_height_above_grade_in": round(deck_height_above_grade_in, 2),
+        "guardrail_required": True,
+        "guardrail_height_in": round(actual, 2),
+        "min_guardrail_height_in": min_guardrail_height_in,
+        "margin_in": round(actual - min_guardrail_height_in, 2),
+        "verdict": "PASS" if passed else "FAIL",
+    }
+
+
+def check_deck_baluster_spacing(
+    deck_height_above_grade_in: float,
+    baluster_spacing_in: float | None,
+    trigger_height_in: float = 30.0,
+    max_opening_exclusive_in: float = 4.0,
+) -> dict[str, Any]:
+    """Deterministic SRC R312.1.3 4-inch sphere baluster opening verifier."""
+    required = deck_height_above_grade_in > trigger_height_in + 1e-6
+    if not required:
+        return {
+            "tool": "check_deck_baluster_spacing",
+            "deck_height_above_grade_in": round(deck_height_above_grade_in, 2),
+            "guardrail_required": False,
+            "baluster_spacing_in": baluster_spacing_in,
+            "max_opening_exclusive_in": max_opening_exclusive_in,
+            "verdict": "PASS",
+        }
+    if baluster_spacing_in is None:
+        return {
+            "tool": "check_deck_baluster_spacing",
+            "deck_height_above_grade_in": round(deck_height_above_grade_in, 2),
+            "guardrail_required": True,
+            "baluster_spacing_in": None,
+            "max_opening_exclusive_in": max_opening_exclusive_in,
+            "verdict": "MISSING_INFO",
+        }
+    passed = baluster_spacing_in < max_opening_exclusive_in - 1e-6
+    return {
+        "tool": "check_deck_baluster_spacing",
+        "deck_height_above_grade_in": round(deck_height_above_grade_in, 2),
+        "guardrail_required": True,
+        "baluster_spacing_in": round(baluster_spacing_in, 2),
+        "max_opening_exclusive_in": max_opening_exclusive_in,
+        "verdict": "PASS" if passed else "FAIL",
+    }
+
+
 # ---------------------------------------------------------------------------
 # Rule Engine Class Evaluating All 18 Code Pack Rules
 # ---------------------------------------------------------------------------
@@ -909,7 +976,7 @@ class DeterministicRuleEngine:
             )
 
         # 18. ESC_HISTORIC_SHORELINE_OVERLAY
-        if rid == "ESC_HISTORIC_SHORELINE_OVERLAY":
+        if rid in ("ESC_HISTORIC_SHORELINE_OVERLAY", "DECK_ESC_HISTORIC_SHORELINE"):
             overlay = (
                 facts["historic_or_shoreline_overlay"].value
                 if "historic_or_shoreline_overlay" in facts
@@ -940,4 +1007,406 @@ class DeterministicRuleEngine:
                 citation=citation,
             )
 
+        # ==================================================================
+        # RESIDENTIAL DECK CODE PACK RULES (seattle_wa_deck_2026 / Tip 312)
+        # ==================================================================
+        if rid.startswith("DECK_"):
+            return self._evaluate_deck_rule(fid, rule, citation, form, plan_facts)
+
         raise KeyError(f"Unhandled rule_id '{rid}' in DeterministicRuleEngine.")
+
+    def _evaluate_deck_rule(
+        self,
+        fid: str,
+        rule: CodeRule,
+        citation: CodeCitation,
+        form: ApplicationForm,
+        plan_facts: ExtractedPlanFacts,
+    ) -> ComplianceFinding:
+        rid = rule.rule_id
+        facts = plan_facts.facts
+        sheets = set(plan_facts.detected_sheets)
+        site_scan_fv = facts.get("site_plan_scan_legible")
+        site_scan_illegible = site_scan_fv is not None and site_scan_fv.value is False
+
+        deck_h_in: float | None = (
+            float(facts["deck_height_above_grade_in"].value)
+            if self._fact_ready(facts, "deck_height_above_grade_in")
+            else (form.deck_height_above_grade_in if form.deck_height_above_grade_in > 0 else None)
+        )
+        deck_covered = bool(
+            facts["deck_is_covered"].value
+            if "deck_is_covered" in facts
+            else form.deck_is_covered
+        )
+
+        if rid == "DECK_COMP_SHEETS":
+            req = [SheetType(s) for s in rule.parameters["required_sheets"]]
+            missing = [s.value for s in req if s not in sheets]
+            trace = {
+                "tool": "check_completeness_sheets",
+                "required_sheets": [s.value for s in req],
+                "detected_sheets": [s.value for s in plan_facts.detected_sheets],
+                "missing_sheets": missing,
+            }
+            if missing:
+                return ComplianceFinding(
+                    finding_id=fid,
+                    rule_id=rid,
+                    category=rule.category,
+                    status=FindingStatus.MISSING_INFO,
+                    severity=rule.severity,
+                    summary=f"Deck submittal is missing required drawing sheet(s): {', '.join(missing)}.",
+                    calculation_trace=trace,
+                    citation=citation,
+                    recommended_action=f"Submit dimensioned {', '.join(missing)} sheet(s) per SDCI Tip 312 §1.1.",
+                )
+            return ComplianceFinding(
+                finding_id=fid,
+                rule_id=rid,
+                category=rule.category,
+                status=FindingStatus.PASS,
+                severity=rule.severity,
+                summary="Required deck drawings (Site Plan and Elevations/Section) are present.",
+                calculation_trace=trace,
+                citation=citation,
+            )
+
+        if rid == "DECK_COMP_SITE_ANNOTATIONS":
+            return self._evaluate_single_rule(
+                fid,
+                rule.model_copy(update={"rule_id": "COMP_SITE_PLAN_ANNOTATIONS"}),
+                citation,
+                form,
+                plan_facts,
+            ).model_copy(update={"rule_id": rid})
+
+        if rid == "DECK_COMP_SIGNATURE":
+            return self._evaluate_single_rule(
+                fid,
+                rule.model_copy(update={"rule_id": "COMP_APPLICANT_SIGNATURE"}),
+                citation,
+                form,
+                plan_facts,
+            ).model_copy(update={"rule_id": rid})
+
+        if rid == "DECK_ESC_ECA_TREES":
+            return self._evaluate_single_rule(
+                fid,
+                rule.model_copy(update={"rule_id": "ESC_CRITICAL_AREAS_TREES"}),
+                citation,
+                form,
+                plan_facts,
+            ).model_copy(update={"rule_id": rid})
+
+        if rid == "DECK_PERMIT_THRESHOLD":
+            if deck_h_in is None:
+                return ComplianceFinding(
+                    finding_id=fid,
+                    rule_id=rid,
+                    category=rule.category,
+                    status=FindingStatus.MISSING_INFO,
+                    severity=rule.severity,
+                    summary="Deck height above grade (inches) is missing; cannot determine 18-inch permit threshold.",
+                    citation=citation,
+                    recommended_action="Dimension maximum deck height above grade on Exterior Elevations.",
+                )
+            thresh = float(rule.parameters["permit_threshold_in"])
+            requires_permit = deck_h_in > thresh + 1e-6 or deck_covered
+            eca_active = bool(facts.get("eca_flag") and facts["eca_flag"].value) or bool(form.eca_flag)
+            summary = (
+                f"Deck height ({deck_h_in:.1f}\" > {thresh:.0f}\" or covered) requires a building permit and setback review."
+                if requires_permit
+                else (
+                    f"Deck height ({deck_h_in:.1f}\" <= {thresh:.0f}\") is normally permit-exempt, but active ECA requires specialist review."
+                    if eca_active
+                    else f"Uncovered deck ({deck_h_in:.1f}\" <= {thresh:.0f}\" above grade, outside ECAs) is exempt from building permit and yard setbacks per SDCI Tip 312."
+                )
+            )
+            return ComplianceFinding(
+                finding_id=fid,
+                rule_id=rid,
+                category=rule.category,
+                status=FindingStatus.PASS,
+                severity=rule.severity,
+                summary=summary,
+                calculation_trace={
+                    "tool": "check_deck_permit_threshold",
+                    "deck_height_above_grade_in": deck_h_in,
+                    "permit_threshold_in": thresh,
+                    "permit_required": requires_permit or eca_active,
+                },
+                citation=citation,
+                evidence=self._ev(facts, "deck_height_above_grade_in"),
+            )
+
+        if rid == "DECK_LOT_COVERAGE":
+            if deck_h_in is None:
+                return ComplianceFinding(
+                    finding_id=fid,
+                    rule_id=rid,
+                    category=rule.category,
+                    status=FindingStatus.MISSING_INFO,
+                    severity=rule.severity,
+                    summary="Deck height above grade is missing; cannot determine whether deck counts toward 50% lot coverage.",
+                    citation=citation,
+                )
+            trigger_in = float(rule.parameters["coverage_height_trigger_in"])
+            max_pct = float(rule.parameters["max_lot_coverage_pct"])
+            if deck_h_in <= trigger_in + 1e-6 and not deck_covered:
+                return ComplianceFinding(
+                    finding_id=fid,
+                    rule_id=rid,
+                    category=rule.category,
+                    status=FindingStatus.PASS,
+                    severity=rule.severity,
+                    summary=f"Uncovered deck at {deck_h_in:.1f}\" (<= {trigger_in:.0f}\" above grade) is excluded from lot coverage per SMC 23.44.010.A & SDCI Tip 312.",
+                    calculation_trace={
+                        "tool": "calc_lot_coverage",
+                        "deck_height_above_grade_in": deck_h_in,
+                        "deck_counted_in_coverage": False,
+                        "verdict": "PASS",
+                    },
+                    citation=citation,
+                    evidence=self._ev(facts, "deck_height_above_grade_in"),
+                )
+            req_keys = ["lot_area_sqft", "existing_house_footprint_sqft", "proposed_deck_area_sqft"]
+            if site_scan_illegible or not all(self._fact_ready(facts, k) for k in req_keys):
+                return ComplianceFinding(
+                    finding_id=fid,
+                    rule_id=rid,
+                    category=rule.category,
+                    status=FindingStatus.ESCALATE if site_scan_illegible else FindingStatus.MISSING_INFO,
+                    severity=rule.severity,
+                    summary="Lot area, house footprint, or deck area missing/illegible on Site Plan; cannot verify 50% lot coverage for deck > 36\" high.",
+                    citation=citation,
+                )
+            lot_area = float(facts["lot_area_sqft"].value)
+            if lot_area <= 0:
+                return ComplianceFinding(
+                    finding_id=fid,
+                    rule_id=rid,
+                    category=rule.category,
+                    status=FindingStatus.MISSING_INFO,
+                    severity=rule.severity,
+                    summary="Invalid non-positive lot area on Site Plan.",
+                    citation=citation,
+                )
+            house_fp = float(facts["existing_house_footprint_sqft"].value)
+            other_fp = float(facts["existing_other_structures_footprint_sqft"].value) if self._fact_ready(facts, "existing_other_structures_footprint_sqft") else 0.0
+            deck_fp = float(facts["proposed_deck_area_sqft"].value)
+            trace = calc_lot_coverage([house_fp, other_fp, deck_fp], lot_area, max_pct)
+            trace["deck_counted_in_coverage"] = True
+            if trace["verdict"] == "FAIL":
+                return ComplianceFinding(
+                    finding_id=fid,
+                    rule_id=rid,
+                    category=rule.category,
+                    status=FindingStatus.FAIL,
+                    severity=rule.severity,
+                    summary=f"Elevated deck ({deck_h_in:.1f}\" > 36\") brings total lot coverage to {trace['computed_coverage_pct']:.1f}%, exceeding the 50.0% maximum.",
+                    calculation_trace=trace,
+                    citation=citation,
+                    evidence=self._ev(facts, "proposed_deck_area_sqft"),
+                    recommended_action=f"Reduce deck area by at least {trace['total_footprint_sqft'] - 0.50 * lot_area:.1f} sq ft or lower deck surface to <= 36\" above grade.",
+                )
+            return ComplianceFinding(
+                finding_id=fid,
+                rule_id=rid,
+                category=rule.category,
+                status=FindingStatus.PASS,
+                severity=rule.severity,
+                summary=f"Elevated deck ({deck_h_in:.1f}\" > 36\") included in lot coverage: total {trace['computed_coverage_pct']:.1f}% <= 50.0% limit.",
+                calculation_trace=trace,
+                citation=citation,
+                evidence=self._ev(facts, "proposed_deck_area_sqft"),
+            )
+
+        if rid in ("DECK_SETBACK_FRONT", "DECK_SETBACK_REAR", "DECK_SETBACK_SIDE"):
+            if deck_h_in is None:
+                return ComplianceFinding(
+                    finding_id=fid,
+                    rule_id=rid,
+                    category=rule.category,
+                    status=FindingStatus.MISSING_INFO,
+                    severity=rule.severity,
+                    summary="Deck height above grade is missing; cannot determine 18-inch setback applicability.",
+                    citation=citation,
+                )
+            trigger_in = float(rule.parameters["height_trigger_in"])
+            if deck_h_in <= trigger_in + 1e-6 and not deck_covered:
+                return ComplianceFinding(
+                    finding_id=fid,
+                    rule_id=rid,
+                    category=rule.category,
+                    status=FindingStatus.PASS,
+                    severity=rule.severity,
+                    summary=f"Uncovered deck ({deck_h_in:.1f}\" <= 18\" above grade) is exempt from yard setback restrictions per SDCI Tip 312.",
+                    calculation_trace={"tool": "check_setback", "exempt_under_18in": True, "verdict": "PASS"},
+                    citation=citation,
+                    evidence=self._ev(facts, "deck_height_above_grade_in"),
+                )
+            f_map = {
+                "DECK_SETBACK_FRONT": ("front_setback_ft", "front", float(rule.parameters.get("min_front_setback_ft", 15.0))),
+                "DECK_SETBACK_REAR": (
+                    "rear_setback_ft",
+                    "rear",
+                    0.0
+                    if (self._fact_ready(facts, "abuts_alley") and bool(facts["abuts_alley"].value))
+                    else float(rule.parameters.get("standard_rear_setback_ft", 5.0)),
+                ),
+                "DECK_SETBACK_SIDE": ("side_setback_min_ft", "side", float(rule.parameters.get("min_side_setback_ft", 5.0))),
+            }
+            fkey, lbl, req_ft = f_map[rid]
+            if site_scan_illegible or not self._fact_ready(facts, fkey):
+                return ComplianceFinding(
+                    finding_id=fid,
+                    rule_id=rid,
+                    category=rule.category,
+                    status=FindingStatus.ESCALATE if site_scan_illegible else FindingStatus.MISSING_INFO,
+                    severity=rule.severity,
+                    summary=f"Deck {lbl} setback ('{fkey}') missing or illegible on Site Plan.",
+                    citation=citation,
+                )
+            actual = float(facts[fkey].value)
+            trace = check_setback(actual, req_ft, f"deck_{lbl}")
+            if trace["verdict"] == "FAIL":
+                return ComplianceFinding(
+                    finding_id=fid,
+                    rule_id=rid,
+                    category=rule.category,
+                    status=FindingStatus.FAIL,
+                    severity=rule.severity,
+                    summary=f"Deck > 18\" above grade has {actual:.1f} ft {lbl} setback, violating the {req_ft:.1f} ft minimum.",
+                    calculation_trace=trace,
+                    citation=citation,
+                    evidence=self._ev(facts, fkey),
+                    recommended_action=f"Revise Sheet A1.0 Site Plan to increase deck {lbl} setback to >= {req_ft:.1f} ft (or lower deck to <= 18\" above grade).",
+                )
+            return ComplianceFinding(
+                finding_id=fid,
+                rule_id=rid,
+                category=rule.category,
+                status=FindingStatus.PASS,
+                severity=rule.severity,
+                summary=f"Deck {lbl} setback ({actual:.1f} ft) complies with the {req_ft:.1f} ft minimum.",
+                calculation_trace=trace,
+                citation=citation,
+                evidence=self._ev(facts, fkey),
+            )
+
+        if rid == "DECK_GUARDRAIL_HEIGHT":
+            if deck_h_in is None:
+                return ComplianceFinding(
+                    finding_id=fid,
+                    rule_id=rid,
+                    category=rule.category,
+                    status=FindingStatus.MISSING_INFO,
+                    severity=rule.severity,
+                    summary="Deck height above grade is missing; cannot verify 30-inch guardrail trigger.",
+                    citation=citation,
+                )
+            guard_in = (
+                float(facts["guardrail_height_in"].value)
+                if self._fact_ready(facts, "guardrail_height_in")
+                else form.guardrail_height_in
+            )
+            trace = check_deck_guardrail(
+                deck_h_in,
+                guard_in,
+                trigger_height_in=float(rule.parameters["guard_trigger_height_in"]),
+                min_guardrail_height_in=float(rule.parameters["min_guardrail_height_in"]),
+            )
+            if trace["verdict"] == "FAIL":
+                return ComplianceFinding(
+                    finding_id=fid,
+                    rule_id=rid,
+                    category=rule.category,
+                    status=FindingStatus.FAIL,
+                    severity=rule.severity,
+                    summary=f"Deck at {deck_h_in:.1f}\" (> 30\") has {trace['guardrail_height_in']:.1f}\" guardrail, violating the 36.0\" minimum safety guard height.",
+                    calculation_trace=trace,
+                    citation=citation,
+                    evidence=self._ev(facts, "guardrail_height_in") or self._ev(facts, "deck_height_above_grade_in"),
+                    recommended_action="Revise Deck Elevations to provide a code-compliant >= 36.0-inch safety guardrail per SRC R312.1.1.",
+                )
+            return ComplianceFinding(
+                finding_id=fid,
+                rule_id=rid,
+                category=rule.category,
+                status=FindingStatus.PASS,
+                severity=rule.severity,
+                summary=(
+                    f"Deck guardrail height ({trace['guardrail_height_in']:.1f}\") complies with >= 36.0\" requirement."
+                    if trace["guardrail_required"]
+                    else f"Deck height ({deck_h_in:.1f}\" <= 30\") does not require a safety guardrail."
+                ),
+                calculation_trace=trace,
+                citation=citation,
+                evidence=self._ev(facts, "guardrail_height_in") or self._ev(facts, "deck_height_above_grade_in"),
+            )
+
+        if rid == "DECK_BALUSTER_SPACING":
+            if deck_h_in is None:
+                return ComplianceFinding(
+                    finding_id=fid,
+                    rule_id=rid,
+                    category=rule.category,
+                    status=FindingStatus.MISSING_INFO,
+                    severity=rule.severity,
+                    summary="Deck height above grade is missing; cannot verify baluster 4-inch sphere rule.",
+                    citation=citation,
+                )
+            spacing_in = (
+                float(facts["baluster_spacing_in"].value)
+                if self._fact_ready(facts, "baluster_spacing_in")
+                else form.baluster_spacing_in
+            )
+            trace = check_deck_baluster_spacing(
+                deck_h_in,
+                spacing_in,
+                trigger_height_in=float(rule.parameters["guard_trigger_height_in"]),
+                max_opening_exclusive_in=float(rule.parameters["max_opening_exclusive_in"]),
+            )
+            if trace["verdict"] == "MISSING_INFO":
+                return ComplianceFinding(
+                    finding_id=fid,
+                    rule_id=rid,
+                    category=rule.category,
+                    status=FindingStatus.MISSING_INFO,
+                    severity=rule.severity,
+                    summary="Baluster clear spacing not dimensioned for required guardrail (deck > 30\" high).",
+                    calculation_trace=trace,
+                    citation=citation,
+                    recommended_action="Dimension baluster clear spacing (< 4.0 inches) on Deck Elevations per SRC R312.1.3.",
+                )
+            if trace["verdict"] == "FAIL":
+                return ComplianceFinding(
+                    finding_id=fid,
+                    rule_id=rid,
+                    category=rule.category,
+                    status=FindingStatus.FAIL,
+                    severity=rule.severity,
+                    summary=f"Guardrail baluster clear spacing of {spacing_in:.2f}\" allows passage of a 4.0\" sphere (must be < 4.0\").",
+                    calculation_trace=trace,
+                    citation=citation,
+                    evidence=self._ev(facts, "baluster_spacing_in"),
+                    recommended_action="Reduce clear baluster spacing on Deck Elevations to < 4.0 inches (e.g., 3.5 inches) per SRC R312.1.3.",
+                )
+            return ComplianceFinding(
+                finding_id=fid,
+                rule_id=rid,
+                category=rule.category,
+                status=FindingStatus.PASS,
+                severity=rule.severity,
+                summary=(
+                    f"Guardrail baluster clear spacing ({spacing_in:.2f}\" < 4.0\") satisfies the 4-inch sphere rule."
+                    if trace["guardrail_required"]
+                    else f"Deck height ({deck_h_in:.1f}\" <= 30\") does not require guardrails/balusters."
+                ),
+                calculation_trace=trace,
+                citation=citation,
+                evidence=self._ev(facts, "baluster_spacing_in") or self._ev(facts, "deck_height_above_grade_in"),
+            )
+
+        raise KeyError(f"Unhandled deck rule_id '{rid}'")

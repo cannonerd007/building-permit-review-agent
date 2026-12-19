@@ -485,10 +485,24 @@ class HybridPlanExtractor:
                         [r"OFF-STREET\s+PARKING:\s*(\d+)\s*SPACES?"],
                         int,
                     ),
+                    (
+                        "proposed_deck_area_sqft",
+                        "sqft",
+                        [
+                            rf"PROPOSED\s+DECK\s+(?:AREA|FP|FOOTPRINT):\s*([\d,.]+)\s*{sq_unit}",
+                            rf"DECK\s+AREA:\s*([\d,.]+)\s*{sq_unit}",
+                        ],
+                        parse_area_number,
+                    ),
                 ]
                 for field_key, unit, pats, caster in numeric_site_patterns:
                     if m := _match_regex_across_pages(site_pages, pats):
                         record(field_key, caster(m[0].group(1)), unit, m[3], m[2], m[1])
+
+                if m := _match_regex_across_pages(
+                    site_pages, [r"DECK\s+COVERED:\s*(YES|NO)"]
+                ):
+                    record("deck_is_covered", m[0].group(1).upper() == "YES", None, m[3], m[2], m[1])
 
                 if m := _match_regex_across_pages(
                     site_pages, [r"REAR ABUTS PUBLIC ALLEY:\s*(YES|NO)"]
@@ -613,10 +627,41 @@ class HybridPlanExtractor:
                         [r"ROOF\s+PITCH:\s*([\d.]+)\s*[:/]\s*12"],
                         float,
                     ),
+                    (
+                        "deck_height_above_grade_in",
+                        "in",
+                        [
+                            r"DECK\s+HEIGHT(?:\s+ABOVE\s+GRADE)?:\s*([\d.]+)\s*(?:IN\.?|INCHES|\")",
+                        ],
+                        float,
+                    ),
+                    (
+                        "guardrail_height_in",
+                        "in",
+                        [
+                            r"GUARDRAIL\s+HEIGHT:\s*([\d.]+)\s*(?:IN\.?|INCHES|\")",
+                            r"GUARD\s+HEIGHT:\s*([\d.]+)\s*(?:IN\.?|INCHES|\")",
+                        ],
+                        float,
+                    ),
+                    (
+                        "baluster_spacing_in",
+                        "in",
+                        [
+                            r"BALUSTER\s+(?:CLEAR\s+)?SPACING:\s*([\d.]+)\s*(?:IN\.?|INCHES|\")",
+                        ],
+                        float,
+                    ),
                 ]
                 for field_key, unit, pats, caster in elev_patterns:
                     if m := _match_regex_across_pages(elev_and_sec, pats):
                         record(field_key, caster(m[0].group(1)), unit, m[3], m[2], m[1])
+
+                if "guardrail_height_in" not in facts:
+                    if gm := _match_regex_across_pages(
+                        elev_and_sec, [r"GUARDRAIL(?:\s+HEIGHT)?:\s*(?:NONE|NOT\s+PROVIDED|0)"]
+                    ):
+                        record("guardrail_height_in", 0.0, "in", gm[3], gm[2], gm[1])
 
                 # Real-world CAD datum elevation markers (e.g., Allied8 'BASE STRUCT MAX 17.67', 'PITCHED ROOF MAX 22.67', 'AVG GRADE (TBD) -0.33')
                 grade_datum = 0.0

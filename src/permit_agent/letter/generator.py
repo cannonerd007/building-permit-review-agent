@@ -72,7 +72,7 @@ def generate_correction_letter(
         f"| **Project Address** | {form.site_address} |",
         f"| **Parcel APN** | `{form.parcel_apn}` |",
         f"| **Zoning District** | `{form.zoning_district}` |",
-        f"| **Permit Type** | Detached Accessory Dwelling Unit (DADU) |",
+        f"| **Permit Type** | {'Residential Deck (SDCI Tip 312)' if form.permit_type == 'residential_deck' else 'Detached Accessory Dwelling Unit (DADU)'} |",
         f"| **Applicant** | {form.applicant_name} |",
         f"| **Review Cycle / Date** | Cycle #{review_cycle} — {r_date} |",
         f"| **Review Status** | **`{disposition.value}`** |",
