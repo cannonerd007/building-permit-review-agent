@@ -41,16 +41,23 @@ from permit_agent.code_pack import (
     get_default_code_pack_dir,
 )
 from permit_agent.db.store import ReviewStore, get_default_db_path
+from permit_agent.erp.connectors import (
+    format_accela_v4_payload,
+    format_tyler_energov_payload,
+    normalize_accela_webhook_to_form,
+)
 from permit_agent.gis.seattle_gis import SeattleGISClient
 from permit_agent.letter.exporter import (
     export_letter_docx,
     export_letter_markdown,
     export_letter_pdf,
 )
+from permit_agent.policy.impact import OrdinanceImpactSimulator
 from permit_agent.precheck.simulator import (
     PermitWhatIfSimulator,
     WhatIfSimulationInput,
 )
+from permit_agent.rag.retriever import HybridCodeRetriever
 from permit_agent.schemas import ApplicationForm, FindingStatus
 
 GOVERNANCE_DISCLAIMER = (
@@ -108,6 +115,10 @@ class SignOffPRAPayload(BaseModel):
     resolution_note: str = ""
 
 
+class OrdinanceImpactRequest(BaseModel):
+    parameter_overrides: dict[str, dict[str, Any]] = Field(default_factory=dict)
+
+
 def create_app(
     db_path: str | Path | None = None,
     uploads_dir: str | Path | None = None,
@@ -149,6 +160,10 @@ def create_app(
         PermitReviewOrchestrator(code_pack=code_pack, gis_client=gis_client),
     )
     what_if_simulator = PermitWhatIfSimulator(code_packs=all_packs)
+    ordinance_impact_simulator = OrdinanceImpactSimulator()
+    pack_retrievers: dict[str, HybridCodeRetriever] = {
+        pid: HybridCodeRetriever(p) for pid, p in all_packs.items()
+    }
     cityhall_pack = all_packs.get("seattle_wa_cityhall_v2")
     triage_311_agent = Service311TriageAgent(code_pack=cityhall_pack)
     pra_copilot = PublicRecordsCopilot(code_pack=cityhall_pack)
@@ -710,6 +725,116 @@ def create_app(
                 "and Not an Official Permit Determination."
             ),
         }
+
+    # ------------------------------------------------------------------
+    # Phase 9 (v3.0) — Code Pack Studio, Ordinance Impact & ERP Adapters
+    # ------------------------------------------------------------------
+
+    @app.get("/api/code-packs/{pack_id}")
+    def get_code_pack_detail(pack_id: str) -> dict[str, Any]:
+        pack = all_packs.get(pack_id)
+        if pack is None:
+            raise HTTPException(status_code=404, detail=f"Unknown code_pack_id '{pack_id}'.")
+        return {
+            "manifest": pack.manifest.model_dump(),
+            "rules": [r.model_dump() for r in pack.rules],
+            "sections": [
+                {
+                    "section_id": s.section_id,
+                    "title": s.title,
+                    "body": s.body,
+                    "corpus_file": s.corpus_file,
+                }
+                for s in pack.sections.values()
+            ],
+        }
+
+    @app.get("/api/code-packs/{pack_id}/rag-search")
+    def search_code_pack_rag(
+        pack_id: str,
+        q: str = Query(min_length=2, description="Legal / zoning query"),
+        top_k: int = Query(default=5, ge=1, le=12),
+    ) -> dict[str, Any]:
+        retriever = pack_retrievers.get(pack_id)
+        if retriever is None:
+            raise HTTPException(status_code=404, detail=f"Unknown code_pack_id '{pack_id}'.")
+        hits = retriever.search(q, top_k=top_k)
+        return {
+            "code_pack_id": pack_id,
+            "query": q,
+            "count": len(hits),
+            "results": [
+                {
+                    "section_id": h.section_id,
+                    "title": h.title,
+                    "body": h.body,
+                    "corpus_file": h.corpus_file,
+                    "rrf_score": round(h.rrf_score, 4),
+                    "bm25_score": round(h.bm25_score, 4),
+                    "vector_score": round(h.vector_score, 4),
+                    "associated_rule_ids": list(h.associated_rule_ids),
+                }
+                for h in hits
+            ],
+        }
+
+    @app.post("/api/code-packs/{pack_id}/impact-analysis")
+    def run_ordinance_impact_analysis(
+        pack_id: str,
+        payload: OrdinanceImpactRequest,
+    ) -> dict[str, Any]:
+        pack = all_packs.get(pack_id)
+        if pack is None:
+            raise HTTPException(status_code=404, detail=f"Unknown code_pack_id '{pack_id}'.")
+        if pack.manifest.permit_type == "cityhall_311_pra":
+            raise HTTPException(
+                status_code=400,
+                detail="Ordinance dimensional impact analysis applies to building permit Code Packs.",
+            )
+        try:
+            report = ordinance_impact_simulator.simulate_amendment(
+                base_pack=pack,
+                parameter_overrides=payload.parameter_overrides,
+                portfolio_records=store.list_raw_portfolio_records(),
+            )
+            return report.model_dump()
+        except (KeyError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.get("/api/applications/{application_id}/erp-export")
+    def export_application_erp_payload(
+        application_id: str,
+        system: Literal["accela", "energov"] = Query(default="accela"),
+        download: bool = Query(default=False),
+    ) -> Response:
+        import json as _json
+
+        try:
+            detail = store.get_application_detail(application_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+        erp_dict = (
+            format_accela_v4_payload(detail)
+            if system == "accela"
+            else format_tyler_energov_payload(detail)
+        )
+        raw_bytes = _json.dumps(erp_dict, indent=2).encode("utf-8")
+        headers: dict[str, str] = {}
+        if download:
+            headers["Content-Disposition"] = (
+                f'attachment; filename="{application_id}_{system}_sync.json"'
+            )
+        return Response(
+            content=raw_bytes,
+            media_type="application/json",
+            headers=headers,
+        )
+
+    @app.post("/api/erp/intake/accela-normalize")
+    def normalize_accela_webhook(payload: dict[str, Any]) -> dict[str, Any]:
+        form = normalize_accela_webhook_to_form(payload)
+        return {"normalized_form": form.model_dump()}
 
     return app
 
