@@ -66,7 +66,7 @@ npm install
 npm run dev
 ```
 
-Open **http://localhost:3000** to inspect the triage queue, upload new PDF permit packages (with live Seattle GIS parcel lookup), view interactive bounding-box evidence overlays on architectural plan sheets, resolve escalations, edit/export Correction Letters (`.pdf`, `.docx`, `.md`), explore **Time-Saved ROI Analytics (`/analytics`)**, run the **Applicant Self-Service Pre-Check & Live "What-If" Simulator (`/precheck`)**, or switch to **City Hall v2.0: 311 Triage & Public Records Redaction (`/cityhall`)**.
+Open **http://localhost:3000** to inspect the triage queue, upload new PDF permit packages (with live Seattle GIS parcel lookup), view interactive bounding-box evidence overlays on architectural plan sheets, resolve escalations, edit/export Correction Letters (`.pdf`, `.docx`, `.md`) or **Accela v4 / Tyler EnerGov ERP JSON bundles**, explore **Time-Saved ROI Analytics (`/analytics`)**, audit rules & simulate zoning reforms in the **Policy & Code Pack Studio (`/code-packs`)**, run the **Applicant Self-Service Pre-Check & Live "What-If" Simulator (`/precheck`)**, or switch to **City Hall v2.0: 311 Triage & Public Records Redaction (`/cityhall`)**.
 
 ## Model Context Protocol (MCP) Server (`permit-mcp` — v2.5)
 
@@ -115,3 +115,4 @@ docker compose up --build
 - [x] Phase 6 (v1.7): Production Docker Compose packaging (`Dockerfile.api`, `web/Dockerfile`, `docker-compose.yml`, `.env.example`) & GitHub Actions CI (`.github/workflows/ci.yml`) enforcing `pytest`, the 28-case PRD benchmark gate, `npm audit`, and `next build`
 - [x] Phase 7 (v2.0): **City Hall Platform Expansion** — **Seattle 311 Service Request Triage (`SEA-311`)** & **Washington Public Records Act (`RCW 42.56` / FOIA) PII Redaction & Legal-Hold Copilot** (`/cityhall`) sharing the unified `CodePack` + Hybrid RAG + Immutable SQLite Audit architecture
 - [x] Phase 8 (v2.5): **Multi-State Expansion, Applicant Pre-Check Simulator & Native MCP Server** — **City of San Jose, CA ADU Code Pack (`sanjose_ca_adu_2026` / SJMC § 20.80.175 & Cal. Gov. Code § 66314)**, interactive **Applicant Pre-Check & Live "What-If" Dimensional Simulator (`/precheck`)** with cross-city comparison, and native **MCP JSON-RPC 2.0 `stdio` server (`permit-mcp`)**
+- [x] Phase 9 (v3.0): **Enterprise GovTech Governance, Policy Impact Studio & Permitting ERP Suite** — **Planning Director Ordinance Amendment Impact Simulator & Hybrid RAG Code Pack Studio (`/code-packs`)**, **Accela Civic Platform Construct API v4 & Tyler EnerGov** bidirectional ERP connectors (`src/permit_agent/erp/connectors.py`), and **PRD Section 9 Title-Block & VLM PII Isolation Guardrail** (`src/permit_agent/extraction/pii_guard.py`)
