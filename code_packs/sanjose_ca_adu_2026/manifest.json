@@ -1,0 +1,16 @@
+{
+  "pack_id": "sanjose_ca_adu_2026",
+  "jurisdiction": "sanjose_ca",
+  "jurisdiction_name": "City of San Jose, CA",
+  "permit_type": "detached_adu",
+  "permit_type_name": "Detached ADU (SJMC 20.80.175 & CA Gov. Code 66314)",
+  "version": "2026.1.0",
+  "effective_date": "2026-01-01",
+  "supported_zones": ["R-1", "R-1-8", "R-1-5", "R-1-2", "R-1-1", "R-2", "R-M"],
+  "corpus_files": [
+    "corpus/sjmc_20_80_175_adu.md",
+    "corpus/ca_gov_code_66314_state_adu.md",
+    "corpus/sanjose_bulletin_210_fire_submittal.md"
+  ],
+  "rule_count": 17
+}

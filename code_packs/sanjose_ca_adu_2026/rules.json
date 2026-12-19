@@ -1,0 +1,293 @@
+[
+  {
+    "rule_id": "COMP_REQUIRED_SHEETS",
+    "category": "COMPLETENESS",
+    "title": "Required ADU Plan Set Sheets (Site, Floor, Elevations)",
+    "description": "Ministerial ADU submittal to San Jose PBCE must contain SITE_PLAN, FLOOR_PLAN, and ELEVATIONS sheets.",
+    "section_id": "SJ PBCE Bulletin #210 §1.1",
+    "corpus_file": "corpus/sanjose_bulletin_210_fire_submittal.md",
+    "excerpt": "Every ministerial ADU building permit submittal to San Jose Planning, Building and Code Enforcement (PBCE) must include at minimum: (1) Site Plan (SITE_PLAN), (2) Dimensioned Floor Plan (FLOOR_PLAN), and (3) Exterior Building Elevations (ELEVATIONS).",
+    "severity": "BLOCKING",
+    "parameters": {
+      "required_sheets": ["SITE_PLAN", "FLOOR_PLAN", "ELEVATIONS"]
+    },
+    "exceptions": [],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "COMP_SITE_PLAN_ANNOTATIONS",
+    "category": "COMPLETENESS",
+    "title": "Site Plan Graphic Standards & Scan Legibility",
+    "description": "Site plan must clearly display North arrow, architectural scale, parcel boundaries, and >= 150 DPI legible dimensions.",
+    "section_id": "SJ PBCE Bulletin #210 §1.2",
+    "corpus_file": "corpus/sanjose_bulletin_210_fire_submittal.md",
+    "excerpt": "Submitted Site Plans must clearly show a North Arrow, Architectural/Engineering Scale, parcel dimensions, street frontage, existing and proposed footprints, and legible setback callouts at >= 150 DPI resolution.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "require_north_arrow": true,
+      "require_scale": true,
+      "require_lot_dimensions": true,
+      "min_confidence": 0.75
+    },
+    "exceptions": [],
+    "escalation_conditions": [
+      "Low-DPI or blurred raster scan with extraction confidence < 0.75 triggers ESCALATE."
+    ]
+  },
+  {
+    "rule_id": "COMP_APPLICANT_SIGNATURE",
+    "category": "COMPLETENESS",
+    "title": "Owner Signature & ADU Universal Checklist Consistency",
+    "description": "ADU Universal Checklist must carry authorized signature and agree with architectural drawings.",
+    "section_id": "SJ PBCE Bulletin #210 §1.3",
+    "corpus_file": "corpus/sanjose_bulletin_210_fire_submittal.md",
+    "excerpt": "The ADU Universal Checklist and permit intake declaration must carry an authorized owner/agent signature and agree with dimensions drawn on the architectural plan sheets.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "require_signature": true,
+      "linear_discrepancy_threshold_ft": 0.5,
+      "area_discrepancy_threshold_pct": 2.0
+    },
+    "exceptions": [],
+    "escalation_conditions": [
+      "Material discrepancy between Universal Checklist declarations and plan drawings triggers ESCALATE."
+    ]
+  },
+  {
+    "rule_id": "ELIG_ZONING_DISTRICT",
+    "category": "ELIGIBILITY",
+    "title": "Permitted San Jose Residential Zoning District",
+    "description": "Detached ADUs are permitted ministerially in R-1 (R-1-8, R-1-5, R-1-2, R-1-1), R-2, and R-M districts.",
+    "section_id": "SJMC 20.80.175.A",
+    "corpus_file": "corpus/sjmc_20_80_175_adu.md",
+    "excerpt": "Detached Accessory Dwelling Units (ADUs) are permitted ministerially on any residentially zoned lot containing an existing or proposed single-family or multifamily dwelling in R-1 (R-1-8, R-1-5, R-1-2, R-1-1), R-2, and R-M zoning districts.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "permitted_zones": ["R-1", "R-1-8", "R-1-5", "R-1-2", "R-1-1", "R-2", "R-M"],
+      "prohibited_zone_prefixes": ["HI", "LI", "IG", "IB", "IC", "CIC"]
+    },
+    "exceptions": [],
+    "escalation_conditions": [
+      "Planned Development (PD) or Commercial/Mixed-Use districts escalate to PBCE Planner."
+    ]
+  },
+  {
+    "rule_id": "ELIG_MAX_ADU_COUNT",
+    "category": "ELIGIBILITY",
+    "title": "Maximum Accessory Units per Single-Family Lot (2 Max)",
+    "description": "Up to 2 accessory dwelling units (1 Detached ADU + 1 JADU) permitted on a single-family residential lot.",
+    "section_id": "SJMC 20.80.175.B",
+    "corpus_file": "corpus/sjmc_20_80_175_adu.md",
+    "excerpt": "On a single-family residential lot (R-1-8, R-1-5, R-1-2, R-1-1), a property owner may construct up to two (2) accessory units combining one Detached ADU and one Junior ADU (JADU) per California Government Code § 66323.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "max_total_adus": 2
+    },
+    "exceptions": [],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "AREA_MAX_GFA",
+    "category": "FLOOR_AREA",
+    "title": "Detached ADU Maximum Floor Area (1,000 / 1,200 sq ft)",
+    "description": "Max 1,000 sq ft on lots < 9,000 sq ft; max 1,200 sq ft on lots >= 9,000 sq ft per SJMC Table 20-156.",
+    "section_id": "SJMC 20.80.175.C",
+    "corpus_file": "corpus/sjmc_20_80_175_adu.md",
+    "excerpt": "Per SJMC Table 20-156, the maximum gross floor area of a new-construction Detached ADU on a single-family lot is 1,000.0 square feet on lots under 9,000 sq ft, and 1,200.0 square feet on lots 9,000 sq ft or larger.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "max_chargeable_gfa_sqft": 1000.0,
+      "large_lot_threshold_sqft": 9000.0,
+      "large_lot_max_gfa_sqft": 1200.0,
+      "max_garage_exclusion_sqft": 0.0,
+      "max_bike_storage_exclusion_sqft": 0.0
+    },
+    "exceptions": [
+      "Lots >= 9,000 sq ft qualify for up to 1,200.0 sq ft Detached ADU GFA."
+    ],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "COV_MAX_LOT_COVERAGE",
+    "category": "LOT_COVERAGE",
+    "title": "Maximum Lot Coverage (40% Cap & CA 800 sq ft Preemption)",
+    "description": "Total structure coverage cannot exceed 40.0% of lot area unless preempted by California's 800 sq ft statewide exemption ADU floor.",
+    "section_id": "SJMC 20.80.175.D",
+    "corpus_file": "corpus/sjmc_20_80_175_adu.md",
+    "excerpt": "Total structure coverage on a single-family residential lot shall not exceed 40.0 percent (40%) of the lot area, except that per California Government Code § 66321(b)(3), local lot-coverage limits may not preclude a Detached ADU of up to 800.0 square feet GFA with >= 4.0-foot side and rear setbacks.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "max_lot_coverage_pct": 40.0,
+      "state_exempt_adu_gfa_sqft": 800.0,
+      "state_exempt_min_setback_ft": 4.0
+    },
+    "exceptions": [
+      "Cal. Gov. Code § 66321(b)(3) preempts local 40% coverage limit for an <= 800 sq ft ADU with >= 4.0 ft side/rear setbacks."
+    ],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "HEIGHT_MAX_LIMIT",
+    "category": "HEIGHT",
+    "title": "Detached ADU Height Limit (18 ft Base / 20 ft Pitched Roof)",
+    "description": "Max 18.0 ft base/flat-roof height, plus +2.0 ft roof-pitch allowance (up to 20.0 ft ridge) for >= 4:12 pitched roofs.",
+    "section_id": "SJMC 20.80.175.E",
+    "corpus_file": "corpus/sjmc_20_80_175_adu.md",
+    "excerpt": "Maximum Base / Flat-Roof Height is 18.0 feet measured from grade per SJMC § 20.80.175.E and Cal. Gov. Code § 66321(b)(4)(B); up to 20.0 feet maximum ridge height is permitted when roof pitch is >= 4:12.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "max_base_height_ft": 18.0,
+      "min_pitch_for_bonus_rise_per_12": 4.0,
+      "pitched_roof_bonus_ft": 2.0
+    },
+    "exceptions": [
+      "+2.0 ft roof-pitch allowance (up to 20.0 ft ridge) when roof pitch >= 4:12."
+    ],
+    "escalation_conditions": [
+      "Ambiguous sloped-lot grade datum triggers ESCALATE."
+    ]
+  },
+  {
+    "rule_id": "SETBACK_FRONT",
+    "category": "SETBACKS",
+    "title": "Front Yard Setback (20 ft R-1 Standard)",
+    "description": "Detached ADU must maintain at least a 20.0-foot front yard setback in R-1 districts.",
+    "section_id": "SJMC 20.80.175.F",
+    "corpus_file": "corpus/sjmc_20_80_175_adu.md",
+    "excerpt": "A Detached ADU shall maintain at least a 20.0-foot front yard setback in R-1 districts (or be sited behind the front building plane of the primary residence).",
+    "severity": "BLOCKING",
+    "parameters": {
+      "standard_front_setback_ft": 20.0,
+      "three_plus_units_front_setback_ft": 20.0,
+      "unit_threshold_for_reduction": 99
+    },
+    "exceptions": [],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "SETBACK_REAR",
+    "category": "SETBACKS",
+    "title": "Rear Yard Setback (4.0 ft CA Statewide Standard / 0 ft Alley)",
+    "description": "Minimum 4.0-foot rear yard setback under Cal. Gov. Code § 66314(d)(7) (0.0 ft if abutting public alley).",
+    "section_id": "Cal. Gov. Code § 66314(d)(7)",
+    "corpus_file": "corpus/ca_gov_code_66314_state_adu.md",
+    "excerpt": "For all new-construction Detached ADUs, a setback of no more than 4.0 feet from the side and rear lot lines shall be required (0.0 feet where abutting a dedicated public alley).",
+    "severity": "BLOCKING",
+    "parameters": {
+      "standard_rear_setback_ft": 4.0,
+      "alley_rear_setback_ft": 0.0
+    },
+    "exceptions": [
+      "0.0 ft rear setback where rear lot line abuts a dedicated public alley.",
+      "0.0 ft setback for conversion of an existing legally established garage/accessory structure."
+    ],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "SETBACK_SIDE_MIN",
+    "category": "SETBACKS",
+    "title": "Interior Side Yard Setback (4.0 ft CA Statewide Standard)",
+    "description": "Minimum 4.0-foot side yard setback under Cal. Gov. Code § 66314(d)(7).",
+    "section_id": "Cal. Gov. Code § 66314(d)(7)",
+    "corpus_file": "corpus/ca_gov_code_66314_state_adu.md",
+    "excerpt": "For all new-construction Detached ADUs, a setback of no more than 4.0 feet from the side and rear lot lines shall be required.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "min_side_setback_ft": 4.0
+    },
+    "exceptions": [
+      "0.0 ft setback for conversion of an existing legally established accessory structure in the same footprint."
+    ],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "SETBACK_BUILDING_SEPARATION",
+    "category": "SETBACKS",
+    "title": "Minimum Separation from Primary Dwelling (6.0 ft)",
+    "description": "Minimum 6.0-foot clear separation between Detached ADU and primary residence per SJMC 20.80.175.G.",
+    "section_id": "SJMC 20.80.175.G",
+    "corpus_file": "corpus/sjmc_20_80_175_adu.md",
+    "excerpt": "A new-construction Detached ADU must maintain a minimum clear building-to-building separation of 6.0 feet from the primary residence and any other habitable structure on the lot.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "min_separation_ft": 6.0
+    },
+    "exceptions": [],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "ACCESS_PEDESTRIAN_PATH",
+    "category": "SITE_ACCESS",
+    "title": "SJFD Firefighter Exterior Access Pathway (3.5 ft Min)",
+    "description": "Continuous unobstructed >= 3.5-foot (42-inch) firefighter access path from street frontage to ADU entrance.",
+    "section_id": "SJFD Bulletin #210 §3.2",
+    "corpus_file": "corpus/sanjose_bulletin_210_fire_submittal.md",
+    "excerpt": "Per San Jose Fire Department (SJFD) ADU Fire Protection Standards and CFC § 503.1.1, a continuous, unobstructed exterior pedestrian/firefighter access pathway at least 3.5 feet (42 inches) wide must be maintained from the public street frontage to the main entrance of the Detached ADU.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "min_path_width_ft": 3.5
+    },
+    "exceptions": [],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "PARKING_OFF_STREET",
+    "category": "PARKING",
+    "title": "Off-Street Parking Preemption (AB 2097 / Transit Exemption)",
+    "description": "0 off-street parking spaces required under California Gov. Code § 66314(d)(10) & AB 2097 transit/ADU exemption.",
+    "section_id": "Cal. Gov. Code § 66314(d)(10)",
+    "corpus_file": "corpus/ca_gov_code_66314_state_adu.md",
+    "excerpt": "Under California Government Code § 66322 and AB 2097, a local agency shall not impose off-street parking standards on an Accessory Dwelling Unit within one-half mile of public transit, historic districts, or garage conversions (0 spaces required).",
+    "severity": "INFO",
+    "parameters": {
+      "min_parking_spaces_required": 0
+    },
+    "exceptions": [],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "ESC_CONVERSION_WAIVER",
+    "category": "OVERLAY_DISCRETIONARY",
+    "title": "Existing Garage / Accessory Structure Conversion Verification",
+    "description": "Garage conversions claiming 0-ft state setback immunity escalate for legal building-permit establishment verification.",
+    "section_id": "Cal. Gov. Code § 66314(d)(7)",
+    "corpus_file": "corpus/ca_gov_code_66314_state_adu.md",
+    "excerpt": "No setback shall be required for an existing living area or accessory structure (such as a legally established detached garage) converted to an ADU; requires verification of prior permit status and fire-rated wall assemblies.",
+    "severity": "WARNING",
+    "parameters": {},
+    "exceptions": [],
+    "escalation_conditions": [
+      "is_garage_conversion == true triggers ESCALATE to PBCE Permit Specialist."
+    ]
+  },
+  {
+    "rule_id": "ESC_CRITICAL_AREAS_TREES",
+    "category": "OVERLAY_DISCRETIONARY",
+    "title": "WUI Fire Hazard Zone, Riparian Corridor & Ordinance-Size Trees",
+    "description": "Escalates parcels in WUI Very High Fire Hazard zones, 100-ft Riparian setbacks, or impacting >= 38\" Ordinance-Size Trees.",
+    "section_id": "SJMC 13.32 & WUI §4.1",
+    "corpus_file": "corpus/sanjose_bulletin_210_fire_submittal.md",
+    "excerpt": "Parcels located within a mapped Wildland-Urban Interface (WUI) Very High Fire Hazard Severity Zone, Riparian Corridor (100 ft stream setback), or impacting an Ordinance-Size Tree (>= 38\" circumference per SJMC Ch. 13.32) must escalate.",
+    "severity": "WARNING",
+    "parameters": {},
+    "exceptions": [],
+    "escalation_conditions": [
+      "eca_flag != null or exceptional_tree_conflict == true triggers ESCALATE."
+    ]
+  },
+  {
+    "rule_id": "ESC_HISTORIC_SHORELINE_OVERLAY",
+    "category": "OVERLAY_DISCRETIONARY",
+    "title": "Historic Landmark Districts & FEMA Special Flood Hazard Areas",
+    "description": "Escalates parcels in City Landmark Districts (SJMC Ch. 13.48) or FEMA Zone A/AE Floodplains.",
+    "section_id": "SJMC 13.48 & FEMA §4.2",
+    "corpus_file": "corpus/sanjose_bulletin_210_fire_submittal.md",
+    "excerpt": "Parcels within a City Landmark / Historic Conservation Area (SJMC Chapter 13.48) or FEMA Special Flood Hazard Area (Zone A / AE) requiring finished-floor elevation certification must escalate.",
+    "severity": "WARNING",
+    "parameters": {},
+    "exceptions": [],
+    "escalation_conditions": [
+      "historic_or_shoreline_overlay != null triggers ESCALATE."
+    ]
+  }
+]

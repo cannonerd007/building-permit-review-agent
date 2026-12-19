@@ -416,6 +416,10 @@ class DeterministicRuleEngine:
         if rid == "ELIG_ZONING_DISTRICT":
             zone = str(facts["zoning_district"].value if "zoning_district" in facts else form.zoning_district).upper()
             permitted = [z.upper() for z in rule.parameters["permitted_zones"]]
+            prohibited_prefixes = tuple(
+                str(p).upper()
+                for p in rule.parameters.get("prohibited_zone_prefixes", ["IG", "IB", "IC"])
+            )
             trace = {"tool": "check_zoning", "parcel_zone": zone, "permitted_zones": permitted}
             if zone in permitted:
                 return ComplianceFinding(
@@ -429,7 +433,7 @@ class DeterministicRuleEngine:
                     citation=citation,
                     evidence=self._ev(facts, "zoning_district"),
                 )
-            if zone.startswith(("IG", "IB", "IC")):
+            if zone.startswith(prohibited_prefixes):
                 return ComplianceFinding(
                     finding_id=fid,
                     rule_id=rid,
@@ -440,7 +444,7 @@ class DeterministicRuleEngine:
                     calculation_trace=trace,
                     citation=citation,
                     evidence=self._ev(facts, "zoning_district"),
-                    recommended_action=f"Detached ADUs are not permitted in '{zone}' under SMC 23.42.022.A.1; verify parcel zoning or withdraw DADU application.",
+                    recommended_action=f"Detached ADUs are not permitted in '{zone}' under {citation.section_id}; verify parcel zoning or withdraw application.",
                 )
             return ComplianceFinding(
                 finding_id=fid,
@@ -448,7 +452,7 @@ class DeterministicRuleEngine:
                 category=rule.category,
                 status=FindingStatus.ESCALATE,
                 severity=rule.severity,
-                summary=f"Parcel zoning '{zone}' is outside the Neighborhood Residential (NR1/NR2/NR3/RSL) automated screening pack; escalate to Land Use Planner.",
+                summary=f"Parcel zoning '{zone}' is outside the automated residential screening zones ({'/'.join(permitted)}); escalate to Land Use Planner.",
                 calculation_trace=trace,
                 citation=citation,
                 evidence=self._ev(facts, "zoning_district"),
@@ -510,16 +514,26 @@ class DeterministicRuleEngine:
             total_gfa = float(facts["proposed_dadu_gfa_sqft"].value)
             garage = float(facts["attached_garage_sqft"].value) if self._fact_ready(facts, "attached_garage_sqft") else 0.0
             bike = float(facts["bike_storage_sqft"].value) if self._fact_ready(facts, "bike_storage_sqft") else 0.0
+            max_gfa = float(rule.parameters["max_chargeable_gfa_sqft"])
+            large_lot_thresh = rule.parameters.get("large_lot_threshold_sqft")
+            large_lot_max = rule.parameters.get("large_lot_max_gfa_sqft")
+            if (
+                large_lot_thresh is not None
+                and large_lot_max is not None
+                and self._fact_ready(facts, "lot_area_sqft")
+                and float(facts["lot_area_sqft"].value) >= float(large_lot_thresh)
+            ):
+                max_gfa = float(large_lot_max)
             trace = calc_chargeable_gfa(
                 total_gfa_sqft=total_gfa,
                 attached_garage_sqft=garage,
                 bike_storage_sqft=bike,
-                max_chargeable_gfa_sqft=float(rule.parameters["max_chargeable_gfa_sqft"]),
+                max_chargeable_gfa_sqft=max_gfa,
                 max_garage_exclusion_sqft=float(rule.parameters["max_garage_exclusion_sqft"]),
                 max_bike_exclusion_sqft=float(rule.parameters["max_bike_storage_exclusion_sqft"]),
             )
             if trace["verdict"] == "FAIL":
-                over_by = round( abs(trace["margin_sqft"]), 1)
+                over_by = round(abs(trace["margin_sqft"]), 1)
                 return ComplianceFinding(
                     finding_id=fid,
                     rule_id=rid,
@@ -528,13 +542,13 @@ class DeterministicRuleEngine:
                     severity=rule.severity,
                     summary=(
                         f"Chargeable DADU Gross Floor Area of {trace['chargeable_gfa_sqft']:.1f} sq ft exceeds the "
-                        f"1,000.0 sq ft maximum by {over_by:.1f} sq ft (after {trace['applied_garage_exclusion_sqft']:.1f} sq ft "
+                        f"{max_gfa:,.1f} sq ft maximum by {over_by:.1f} sq ft (after {trace['applied_garage_exclusion_sqft']:.1f} sq ft "
                         f"garage and {trace['applied_bike_exclusion_sqft']:.1f} sq ft bike exclusions)."
                     ),
                     calculation_trace=trace,
                     citation=citation,
                     evidence=self._ev(facts, "proposed_dadu_gfa_sqft"),
-                    recommended_action=f"Reduce habitable DADU floor area on Sheet A2.0 by at least {over_by:.1f} sq ft so chargeable GFA does not exceed 1,000.0 sq ft.",
+                    recommended_action=f"Reduce habitable DADU floor area on Sheet A2.0 by at least {over_by:.1f} sq ft so chargeable GFA does not exceed {max_gfa:,.1f} sq ft.",
                 )
             return ComplianceFinding(
                 finding_id=fid,
@@ -542,7 +556,7 @@ class DeterministicRuleEngine:
                 category=rule.category,
                 status=FindingStatus.PASS,
                 severity=rule.severity,
-                summary=f"Chargeable DADU GFA of {trace['chargeable_gfa_sqft']:.1f} sq ft is within the 1,000.0 sq ft limit.",
+                summary=f"Chargeable DADU GFA of {trace['chargeable_gfa_sqft']:.1f} sq ft is within the {max_gfa:,.1f} sq ft limit.",
                 calculation_trace=trace,
                 citation=citation,
                 evidence=self._ev(facts, "proposed_dadu_gfa_sqft"),
@@ -597,6 +611,31 @@ class DeterministicRuleEngine:
                 )
 
             if trace["verdict"] == "FAIL":
+                state_exempt_gfa = rule.parameters.get("state_exempt_adu_gfa_sqft")
+                state_min_sb = float(rule.parameters.get("state_exempt_min_setback_ft", 4.0))
+                if (
+                    state_exempt_gfa is not None
+                    and self._fact_ready(facts, "proposed_dadu_gfa_sqft")
+                    and float(facts["proposed_dadu_gfa_sqft"].value) <= float(state_exempt_gfa) + 1e-6
+                    and (not self._fact_ready(facts, "rear_setback_ft") or float(facts["rear_setback_ft"].value) + 1e-6 >= state_min_sb)
+                    and (not self._fact_ready(facts, "side_setback_min_ft") or float(facts["side_setback_min_ft"].value) + 1e-6 >= state_min_sb)
+                ):
+                    trace["state_preemption_applied"] = True
+                    trace["verdict"] = "PASS"
+                    return ComplianceFinding(
+                        finding_id=fid,
+                        rule_id=rid,
+                        category=rule.category,
+                        status=FindingStatus.PASS,
+                        severity=rule.severity,
+                        summary=(
+                            f"Combined coverage ({trace['computed_coverage_pct']:.1f}% > {max_pct:.1f}%) is preempted by "
+                            f"California's {float(state_exempt_gfa):.0f} sq ft statewide exemption ADU floor."
+                        ),
+                        calculation_trace=trace,
+                        citation=citation,
+                        evidence=self._ev(facts, "proposed_dadu_footprint_sqft"),
+                    )
                 if is_conversion:
                     return ComplianceFinding(
                         finding_id=fid,
@@ -604,7 +643,7 @@ class DeterministicRuleEngine:
                         category=rule.category,
                         status=FindingStatus.ESCALATE,
                         severity=rule.severity,
-                        summary=f"Lot coverage ({trace['computed_coverage_pct']:.1f}%) exceeds 50.0% on a pre-existing structure conversion; requires planner waiver verification under SMC 23.42.022.C.",
+                        summary=f"Lot coverage ({trace['computed_coverage_pct']:.1f}%) exceeds {max_pct:.1f}% on a pre-existing structure conversion; requires planner waiver verification.",
                         calculation_trace=trace,
                         citation=citation,
                         evidence=self._ev(facts, "proposed_dadu_footprint_sqft"),
@@ -617,14 +656,14 @@ class DeterministicRuleEngine:
                     severity=rule.severity,
                     summary=(
                         f"Combined lot coverage of {trace['computed_coverage_pct']:.1f}% "
-                        f"({trace['total_footprint_sqft']:.0f} sq ft / {lot_area:.0f} sq ft) exceeds the 50.0% maximum."
+                        f"({trace['total_footprint_sqft']:.0f} sq ft / {lot_area:.0f} sq ft) exceeds the {max_pct:.1f}% maximum."
                     ),
                     calculation_trace=trace,
                     citation=citation,
                     evidence=self._ev(facts, "proposed_dadu_footprint_sqft"),
                     recommended_action=(
                         f"Reduce total structure footprint on Sheet A1.0 by at least "
-                        f"{trace['total_footprint_sqft'] - (0.50 * lot_area):.1f} sq ft to achieve <= 50.0% lot coverage."
+                        f"{trace['total_footprint_sqft'] - ((max_pct / 100.0) * lot_area):.1f} sq ft to achieve <= {max_pct:.1f}% lot coverage."
                     ),
                 )
             return ComplianceFinding(
@@ -633,7 +672,7 @@ class DeterministicRuleEngine:
                 category=rule.category,
                 status=FindingStatus.PASS,
                 severity=rule.severity,
-                summary=f"Total lot coverage of {trace['computed_coverage_pct']:.1f}% complies with the 50.0% limit.",
+                summary=f"Total lot coverage of {trace['computed_coverage_pct']:.1f}% complies with the {max_pct:.1f}% limit.",
                 calculation_trace=trace,
                 citation=citation,
                 evidence=self._ev(facts, "proposed_dadu_footprint_sqft"),
@@ -663,18 +702,19 @@ class DeterministicRuleEngine:
                 if "average_grade_method_ambiguous" in facts
                 else form.average_grade_method_ambiguous
             )
+            max_base_h = float(rule.parameters["max_base_height_ft"])
             trace = check_height_limits(
                 base_height_ft=base_h,
                 ridge_height_ft=ridge_h,
                 roof_pitch_rise_per_12=pitch,
-                max_base_height_ft=float(rule.parameters["max_base_height_ft"]),
+                max_base_height_ft=max_base_h,
                 min_pitch_for_bonus=float(rule.parameters["min_pitch_for_bonus_rise_per_12"]),
                 pitched_bonus_ft=float(rule.parameters["pitched_roof_bonus_ft"]),
             )
             if trace["verdict"] == "FAIL":
                 reason = (
-                    f"Base/eave height of {base_h:.1f} ft exceeds the 32.0 ft maximum base limit"
-                    if base_h > 32.0
+                    f"Base/eave height of {base_h:.1f} ft exceeds the {max_base_h:.1f} ft maximum base limit"
+                    if base_h > max_base_h + 1e-6
                     else f"Ridge height of {ridge_h:.1f} ft (pitch {pitch:.1f}:12) exceeds the {trace['max_allowed_ridge_ft']:.1f} ft maximum"
                 )
                 return ComplianceFinding(
@@ -683,11 +723,11 @@ class DeterministicRuleEngine:
                     category=rule.category,
                     status=FindingStatus.FAIL,
                     severity=rule.severity,
-                    summary=f"{reason} under SMC 23.44.012.A.",
+                    summary=f"{reason} under {citation.section_id}.",
                     calculation_trace=trace,
                     citation=citation,
                     evidence=self._ev(facts, "proposed_ridge_height_ft"),
-                    recommended_action=f"Revise Sheet A3.0 Elevations so base wall height <= 32.0 ft and ridge height <= {trace['max_allowed_ridge_ft']:.1f} ft.",
+                    recommended_action=f"Revise Sheet A3.0 Elevations so base wall height <= {max_base_h:.1f} ft and ridge height <= {trace['max_allowed_ridge_ft']:.1f} ft.",
                 )
             if grade_ambig:
                 return ComplianceFinding(
@@ -888,19 +928,33 @@ class DeterministicRuleEngine:
                 else form.off_street_parking_spaces_proposed
             )
             req_spaces = int(rule.parameters["min_parking_spaces_required"])
+            passed = proposed_spaces >= req_spaces
             trace = {
                 "tool": "check_parking",
                 "proposed_spaces": proposed_spaces,
                 "required_spaces": req_spaces,
-                "verdict": "PASS",
+                "verdict": "PASS" if passed else "FAIL",
             }
+            if not passed:
+                return ComplianceFinding(
+                    finding_id=fid,
+                    rule_id=rid,
+                    category=rule.category,
+                    status=FindingStatus.FAIL,
+                    severity=rule.severity,
+                    summary=f"Proposed off-street parking ({proposed_spaces} spaces) is below the {req_spaces}-space requirement under {citation.section_id}.",
+                    calculation_trace=trace,
+                    citation=citation,
+                    evidence=self._ev(facts, "off_street_parking_spaces_proposed"),
+                    recommended_action=f"Provide at least {req_spaces} off-street parking space(s) or document transit-proximity exemption.",
+                )
             return ComplianceFinding(
                 finding_id=fid,
                 rule_id=rid,
                 category=rule.category,
                 status=FindingStatus.PASS,
                 severity=rule.severity,
-                summary=f"Off-street parking compliant ({proposed_spaces} spaces proposed; 0 spaces required citywide under SMC 23.54.015.K).",
+                summary=f"Off-street parking compliant ({proposed_spaces} spaces proposed; {req_spaces} spaces required under {citation.section_id}).",
                 calculation_trace=trace,
                 citation=citation,
                 evidence=self._ev(facts, "off_street_parking_spaces_proposed"),

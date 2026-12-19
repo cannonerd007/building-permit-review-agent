@@ -136,7 +136,12 @@ class PermitReviewOrchestrator:
         # ------------------------------------------------------------------
         # STEP 0 (Optional): LIVE SEATTLE GIS PARCEL & OVERLAY LOOKUP
         # ------------------------------------------------------------------
-        if gis_record is None and lookup_live_gis and (site_address or parcel_apn or form):
+        if (
+            gis_record is None
+            and lookup_live_gis
+            and self.code_pack.manifest.jurisdiction == "seattle_wa"
+            and (site_address or parcel_apn or form)
+        ):
             t_gis = time.perf_counter()
             client = self.gis_client or SeattleGISClient()
             q_addr = site_address or (form.site_address if form else None)
@@ -469,7 +474,15 @@ class PermitReviewOrchestrator:
             zoning_district=str(
                 f["zoning_district"].value
                 if "zoning_district" in f
-                else (gis_record.zoning_district if gis_record else "NR3")
+                else (
+                    gis_record.zoning_district
+                    if gis_record
+                    else (
+                        self.code_pack.manifest.supported_zones[0]
+                        if self.code_pack.manifest.supported_zones
+                        else "NR3"
+                    )
+                )
             ),
             applicant_name=applicant_name or "Applicant (PDF Submittal)",
             applicant_signed=boolean("applicant_signed", True),

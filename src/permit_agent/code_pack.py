@@ -117,6 +117,19 @@ def discover_code_packs(code_packs_root: str | Path | None = None) -> dict[str, 
     return packs
 
 
+def get_code_pack_by_id(
+    pack_id: str,
+    code_packs_root: str | Path | None = None,
+) -> CodePack:
+    """Resolve an active CodePack directly by its `pack_id`."""
+    packs = discover_code_packs(code_packs_root)
+    if pack_id not in packs:
+        raise KeyError(
+            f"Unknown code_pack_id '{pack_id}'. Available: {sorted(packs.keys())}"
+        )
+    return packs[pack_id]
+
+
 def get_code_pack_for_permit_type(
     permit_type: str = "detached_adu",
     jurisdiction: str = "seattle_wa",
