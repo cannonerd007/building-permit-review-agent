@@ -55,7 +55,11 @@ interface Props {
 
 export function UploadPermitModal({ open, onClose, onUploaded }: Props) {
   const [mode, setMode] = useState<"PDF_GIS" | "PDF_JSON">("PDF_GIS");
-  const [permitType, setPermitType] = useState<"detached_adu" | "residential_deck">("detached_adu");
+  const [codePackId, setCodePackId] = useState<
+    "seattle_wa_dadu_2026" | "seattle_wa_deck_2026" | "sanjose_ca_adu_2026"
+  >("seattle_wa_dadu_2026");
+  const permitType =
+    codePackId === "seattle_wa_deck_2026" ? "residential_deck" : "detached_adu";
   const [pdfFile, setPdfFile] = useState<File | null>(null);
 
   // PDF + Live Seattle GIS mode state
@@ -105,14 +109,16 @@ export function UploadPermitModal({ open, onClose, onUploaded }: Props) {
         mode === "PDF_GIS"
           ? await uploadApplicationApi(pdfFile, {
               permitType,
+              codePackId,
               siteAddress: selectedParcel?.site_address || gisQuery,
               parcelApn: selectedParcel?.parcel_apn,
               applicantName,
               applicationId: customAppId || undefined,
-              lookupLiveGis: true,
+              lookupLiveGis: codePackId.startsWith("seattle_wa"),
             })
           : await uploadApplicationApi(pdfFile, {
               permitType,
+              codePackId,
               formJsonText: formJson,
             });
       onUploaded(detail.application_id);
@@ -175,38 +181,52 @@ export function UploadPermitModal({ open, onClose, onUploaded }: Props) {
             </div>
           )}
 
-          {/* Permit Type / Pluggable Code Pack Selector */}
+          {/* Permit Type / Pluggable Multi-Jurisdiction Code Pack Selector */}
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Permit Type &amp; Active Seattle Code Pack
+              Jurisdiction &amp; Pluggable Code Pack
             </label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
-                onClick={() => setPermitType("detached_adu")}
+                onClick={() => setCodePackId("seattle_wa_dadu_2026")}
                 className={`p-2.5 rounded-lg border text-left transition ${
-                  permitType === "detached_adu"
+                  codePackId === "seattle_wa_dadu_2026"
                     ? "border-slate-900 bg-slate-900 text-white"
                     : "border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100"
                 }`}
               >
-                <div className="text-xs font-bold">Detached ADU (DADU)</div>
+                <div className="text-xs font-bold">Seattle Detached ADU</div>
                 <div className="text-[10px] opacity-80 font-mono">
                   seattle_wa_dadu_2026 • 18 rules
                 </div>
               </button>
               <button
                 type="button"
-                onClick={() => setPermitType("residential_deck")}
+                onClick={() => setCodePackId("seattle_wa_deck_2026")}
                 className={`p-2.5 rounded-lg border text-left transition ${
-                  permitType === "residential_deck"
+                  codePackId === "seattle_wa_deck_2026"
                     ? "border-slate-900 bg-slate-900 text-white"
                     : "border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100"
                 }`}
               >
-                <div className="text-xs font-bold">Residential Deck (Tip 312)</div>
+                <div className="text-xs font-bold">Seattle Deck (Tip 312)</div>
                 <div className="text-[10px] opacity-80 font-mono">
                   seattle_wa_deck_2026 • 12 rules
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCodePackId("sanjose_ca_adu_2026")}
+                className={`p-2.5 rounded-lg border text-left transition ${
+                  codePackId === "sanjose_ca_adu_2026"
+                    ? "border-slate-900 bg-slate-900 text-white"
+                    : "border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                <div className="text-xs font-bold">San Jose, CA ADU</div>
+                <div className="text-[10px] opacity-80 font-mono">
+                  sanjose_ca_adu_2026 • 17 rules
                 </div>
               </button>
             </div>

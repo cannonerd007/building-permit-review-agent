@@ -278,6 +278,7 @@ export async function uploadApplicationApi(
   options: {
     formJsonText?: string;
     permitType?: string;
+    codePackId?: string;
     siteAddress?: string;
     parcelApn?: string;
     applicantName?: string;
@@ -292,6 +293,9 @@ export async function uploadApplicationApi(
   }
   if (options.permitType && options.permitType.trim()) {
     fd.append("permit_type", options.permitType.trim());
+  }
+  if (options.codePackId && options.codePackId.trim()) {
+    fd.append("code_pack_id", options.codePackId.trim());
   }
   if (options.siteAddress && options.siteAddress.trim()) {
     fd.append("site_address", options.siteAddress.trim());
@@ -611,4 +615,137 @@ export async function signOffPRARequestApi(
   }
   const body = await res.json();
   return body.request;
+}
+
+// ---------------------------------------------------------------------------
+// Phase 8 (v2.5) — Applicant Pre-Check & Live What-If Compliance Simulator
+// ---------------------------------------------------------------------------
+
+export interface WhatIfSimulationInput {
+  code_pack_id: string;
+  site_address?: string;
+  parcel_apn?: string;
+  zoning_district?: string;
+  applicant_name?: string;
+  applicant_signed: boolean;
+  include_site_plan: boolean;
+  include_floor_plan: boolean;
+  include_elevations: boolean;
+  has_north_arrow: boolean;
+  has_scale: boolean;
+  lot_area_sqft: number;
+  existing_house_footprint_sqft: number;
+  existing_other_structures_footprint_sqft: number;
+  existing_adu_count: number;
+  proposed_dadu_footprint_sqft: number;
+  proposed_dadu_gfa_sqft: number;
+  attached_garage_sqft: number;
+  bike_storage_sqft: number;
+  proposed_base_height_ft: number;
+  proposed_ridge_height_ft: number;
+  roof_pitch_rise_per_12: number;
+  front_setback_ft: number;
+  rear_setback_ft: number;
+  side_setback_min_ft: number;
+  side_setback_avg_ft: number;
+  building_separation_ft: number;
+  pedestrian_path_width_ft: number;
+  off_street_parking_spaces_proposed: number;
+  abuts_alley: boolean;
+  is_garage_conversion: boolean;
+  proposed_deck_area_sqft: number;
+  deck_height_above_grade_in: number;
+  guardrail_height_in: number | null;
+  baluster_spacing_in: number | null;
+  deck_is_covered: boolean;
+  eca_flag: string | null;
+  exceptional_tree_conflict: boolean;
+  historic_or_shoreline_overlay: string | null;
+  average_grade_method_ambiguous: boolean;
+}
+
+export interface WhatIfSimulationResult {
+  code_pack_id: string;
+  jurisdiction: string;
+  jurisdiction_name: string;
+  permit_type: string;
+  permit_type_name: string;
+  zoning_district: string;
+  overall_disposition: OverallDisposition;
+  readiness_score_pct: number;
+  status_counts: Record<string, number>;
+  total_rules_checked: number;
+  findings: ComplianceFinding[];
+  correction_letter_markdown: string;
+  latency_ms: number;
+  disclaimer: string;
+}
+
+export interface EphemeralPdfPrecheckResult {
+  ephemeral: boolean;
+  code_pack_id: string;
+  jurisdiction_name: string;
+  permit_type_name: string;
+  overall_disposition: OverallDisposition;
+  readiness_score_pct: number;
+  status_counts: Record<string, number>;
+  extracted_facts: Record<string, unknown>;
+  findings: ComplianceFinding[];
+  correction_letter_markdown: string;
+  latency_seconds: number;
+  disclaimer: string;
+}
+
+export async function simulatePrecheckApi(
+  payload: WhatIfSimulationInput
+): Promise<WhatIfSimulationResult> {
+  const res = await fetch(`${API_BASE}/api/precheck/simulate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Simulation failed" }));
+    throw new Error(err.detail || "Simulation failed");
+  }
+  return res.json();
+}
+
+export async function comparePrecheckCitiesApi(
+  payload: WhatIfSimulationInput
+): Promise<WhatIfSimulationResult[]> {
+  const res = await fetch(`${API_BASE}/api/precheck/compare-cities`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "City comparison failed" }));
+    throw new Error(err.detail || "City comparison failed");
+  }
+  const body = await res.json();
+  return body.comparisons || [];
+}
+
+export async function runEphemeralPdfPrecheckApi(
+  pdfFile: File,
+  codePackId: string,
+  siteAddress?: string
+): Promise<EphemeralPdfPrecheckResult> {
+  const fd = new FormData();
+  fd.append("plan_pdf", pdfFile);
+  fd.append("code_pack_id", codePackId);
+  if (siteAddress && siteAddress.trim()) {
+    fd.append("site_address", siteAddress.trim());
+    fd.append("lookup_live_gis", "true");
+  }
+  const res = await fetch(`${API_BASE}/api/precheck/pdf`, {
+    method: "POST",
+    body: fd,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "PDF pre-check failed" }));
+    throw new Error(err.detail || "PDF pre-check failed");
+  }
+  return res.json();
 }

@@ -16,6 +16,7 @@ import {
   RefreshCw,
   BarChart3,
   Landmark,
+  Sliders,
 } from "lucide-react";
 import {
   ApplicationSummary,
@@ -95,17 +96,25 @@ export default function ReviewerDashboardQueuePage() {
             </div>
             <div>
               <h1 className="text-base font-bold tracking-tight">
-                City of Seattle SDCI — Building Permit Review Copilot
+                Municipal Building Permit &amp; City Hall AI Copilot
               </h1>
               <p className="text-xs text-slate-400">
-                Pluggable Code Packs:{" "}
-                <code className="text-sky-300">seattle_wa_dadu_2026</code> &amp;{" "}
-                <code className="text-emerald-300">seattle_wa_deck_2026</code> (SDCI Tip 312)
+                Multi-Jurisdiction Packs:{" "}
+                <code className="text-sky-300">seattle_wa_dadu_2026</code>,{" "}
+                <code className="text-emerald-300">seattle_wa_deck_2026</code> &amp;{" "}
+                <code className="text-violet-300">sanjose_ca_adu_2026</code>
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <Link
+              href="/precheck"
+              className="px-3 py-2 rounded-lg bg-violet-500/15 hover:bg-violet-500/25 text-xs font-bold flex items-center gap-1.5 text-violet-300 border border-violet-400/30"
+            >
+              <Sliders className="w-3.5 h-3.5" />
+              <span>Applicant Pre-Check &amp; Simulator</span>
+            </Link>
             <Link
               href="/cityhall"
               className="px-3 py-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-xs font-bold flex items-center gap-1.5 text-emerald-300 border border-emerald-500/30"
