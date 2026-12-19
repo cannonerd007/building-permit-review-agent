@@ -232,13 +232,73 @@ export async function signOffApplicationApi(
   return res.json();
 }
 
+export interface GISParcelRecord {
+  parcel_apn: string;
+  site_address: string;
+  zoning_district: string;
+  raw_zoning: string;
+  lot_area_sqft: number;
+  existing_house_footprint_sqft: number;
+  existing_other_structures_footprint_sqft: number;
+  existing_coverage_pct: number;
+  existing_adu_count: number;
+  abuts_alley: boolean;
+  eca_flag: string | null;
+  eca_details: string[];
+  historic_or_shoreline_overlay: string | null;
+  tree_canopy_pct: number | null;
+  urban_village: string | null;
+  centroid_lat: number | null;
+  centroid_lon: number | null;
+  data_source: string;
+}
+
+export async function searchSeattleGisParcelsApi(
+  query: string
+): Promise<GISParcelRecord[]> {
+  const res = await fetch(
+    `${API_BASE}/api/gis/search?q=${encodeURIComponent(query)}&limit=5`,
+    { cache: "no-store" }
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "GIS search failed" }));
+    throw new Error(err.detail || "GIS search failed");
+  }
+  const body = await res.json();
+  return body.parcels || [];
+}
+
 export async function uploadApplicationApi(
   pdfFile: File,
-  formJsonText: string
+  options: {
+    formJsonText?: string;
+    siteAddress?: string;
+    parcelApn?: string;
+    applicantName?: string;
+    applicationId?: string;
+    lookupLiveGis?: boolean;
+  }
 ): Promise<ApplicationDetail> {
   const fd = new FormData();
   fd.append("plan_pdf", pdfFile);
-  fd.append("form_json", formJsonText);
+  if (options.formJsonText && options.formJsonText.trim()) {
+    fd.append("form_json", options.formJsonText);
+  }
+  if (options.siteAddress && options.siteAddress.trim()) {
+    fd.append("site_address", options.siteAddress.trim());
+  }
+  if (options.parcelApn && options.parcelApn.trim()) {
+    fd.append("parcel_apn", options.parcelApn.trim());
+  }
+  if (options.applicantName && options.applicantName.trim()) {
+    fd.append("applicant_name", options.applicantName.trim());
+  }
+  if (options.applicationId && options.applicationId.trim()) {
+    fd.append("application_id", options.applicationId.trim());
+  }
+  if (options.lookupLiveGis) {
+    fd.append("lookup_live_gis", "true");
+  }
   const res = await fetch(`${API_BASE}/api/applications/upload`, {
     method: "POST",
     body: fd,
