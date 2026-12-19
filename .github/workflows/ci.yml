@@ -1,0 +1,61 @@
+name: CI — Pytest, Benchmark Exit Gate & Next.js Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend-pytest-and-benchmark:
+    name: Python Agent, API & 28-Case PRD Benchmark Gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      - name: Sync dependencies
+        run: uv sync --frozen --extra dev
+
+      - name: Run full pytest suite
+        run: uv run pytest -v
+
+      - name: Verify evaluation harness oracle & 28-case PRD v1.0 exit gate
+        run: |
+          uv run permit-eval --verify-oracle
+          uv run python -c "
+          import json, pathlib
+          sc = json.loads(pathlib.Path('benchmarks/seattle_wa_dadu_v1/runs/phase1_agent/scorecard.json').read_text())
+          assert sc['passes_all_v1_targets'] is True, sc
+          print('PRD v1.0 Benchmark Gate Verified:', sc['exit_criteria_checks'])
+          "
+
+  frontend-nextjs-build:
+    name: Next.js Reviewer UI Audit & Production Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Security audit (high/critical gate)
+        run: npm audit --audit-level=high
+
+      - name: Production Next.js build & TypeScript check
+        run: npm run build
