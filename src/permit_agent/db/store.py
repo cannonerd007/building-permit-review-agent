@@ -301,6 +301,27 @@ class ReviewStore:
             seeded += 1
         return seeded
 
+    def list_raw_portfolio_records(self) -> list[dict[str, Any]]:
+        """Return parsed form, sheets, discrepancies, and review output for policy impact analysis."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT application_id, site_address, form_json, sheets_json, "
+                "discrepancies_json, review_output_json FROM applications ORDER BY application_id ASC"
+            ).fetchall()
+        out: list[dict[str, Any]] = []
+        for r in rows:
+            out.append(
+                {
+                    "application_id": r["application_id"],
+                    "site_address": r["site_address"],
+                    "form": json.loads(r["form_json"]),
+                    "sheets": json.loads(r["sheets_json"]),
+                    "discrepancies": json.loads(r["discrepancies_json"]),
+                    "review_output": json.loads(r["review_output_json"]),
+                }
+            )
+        return out
+
     def list_applications(
         self,
         disposition_filter: str | None = None,
