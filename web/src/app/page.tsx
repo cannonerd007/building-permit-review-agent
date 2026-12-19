@@ -15,6 +15,7 @@ import {
   ArrowRight,
   RefreshCw,
   BarChart3,
+  BookOpen,
   Landmark,
   Sliders,
 } from "lucide-react";
@@ -108,6 +109,13 @@ export default function ReviewerDashboardQueuePage() {
           </div>
 
           <div className="flex items-center gap-2.5 flex-wrap">
+            <Link
+              href="/code-packs"
+              className="px-3 py-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-xs font-bold flex items-center gap-1.5 text-amber-300 border border-amber-400/30"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>Policy &amp; Code Studio</span>
+            </Link>
             <Link
               href="/precheck"
               className="px-3 py-2 rounded-lg bg-violet-500/15 hover:bg-violet-500/25 text-xs font-bold flex items-center gap-1.5 text-violet-300 border border-violet-400/30"

@@ -247,6 +247,7 @@ export default function ApplicationReviewWorkspacePage() {
 
   const unresolvedEscalations = detail.counts.ESCALATE || 0;
   const exportBase = `${API_BASE}/api/applications/${encodeURIComponent(appId)}/export`;
+  const erpExportBase = `${API_BASE}/api/applications/${encodeURIComponent(appId)}/erp-export`;
 
   return (
     <div className="h-screen flex flex-col overflow-hidden bg-slate-100">
@@ -303,6 +304,22 @@ export default function ApplicationReviewWorkspacePage() {
           >
             <FileDown className="w-3.5 h-3.5 text-sky-400" />
             <span>DOCX</span>
+          </a>
+          <a
+            href={`${erpExportBase}?system=accela&download=true`}
+            className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium flex items-center gap-1 text-amber-300 border border-slate-700"
+            title="Download Accela Civic Platform Construct API v4 sync bundle"
+          >
+            <FileDown className="w-3.5 h-3.5 text-amber-400" />
+            <span>Accela v4</span>
+          </a>
+          <a
+            href={`${erpExportBase}?system=energov&download=true`}
+            className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium flex items-center gap-1 text-emerald-300 border border-slate-700"
+            title="Download Tyler EnerGov PlanReviewCase JSON sync bundle"
+          >
+            <FileDown className="w-3.5 h-3.5 text-emerald-400" />
+            <span>EnerGov</span>
           </a>
 
           {/* Mandatory Human Examiner Sign-Off Button */}

@@ -749,3 +749,139 @@ export async function runEphemeralPdfPrecheckApi(
   }
   return res.json();
 }
+
+// ---------------------------------------------------------------------------
+// Phase 9 (v3.0) — Code Pack Studio, Hybrid RAG Inspector & Ordinance Impact
+// ---------------------------------------------------------------------------
+
+export interface CodePackManifestItem {
+  pack_id: string;
+  jurisdiction: string;
+  jurisdiction_name: string;
+  permit_type: string;
+  permit_type_name: string;
+  version: string;
+  effective_date: string;
+  supported_zones: string[];
+  corpus_files: string[];
+  rule_count: number;
+}
+
+export interface CodePackDetailResponse {
+  manifest: CodePackManifestItem;
+  rules: Array<{
+    rule_id: string;
+    category: string;
+    title: string;
+    description: string;
+    section_id: string;
+    corpus_file: string;
+    excerpt: string;
+    severity: string;
+    parameters: Record<string, unknown>;
+    exceptions: string[];
+    escalation_conditions: string[];
+  }>;
+  sections: Array<{
+    section_id: string;
+    title: string;
+    body: string;
+    corpus_file: string;
+  }>;
+}
+
+export interface RagSearchHit {
+  section_id: string;
+  title: string;
+  body: string;
+  corpus_file: string;
+  rrf_score: number;
+  bm25_score: number;
+  vector_score: number;
+  associated_rule_ids: string[];
+}
+
+export interface OrdinanceImpactReport {
+  code_pack_id: string;
+  jurisdiction_name: string;
+  permit_type_name: string;
+  parameter_overrides: Record<string, Record<string, unknown>>;
+  applications_evaluated: number;
+  baseline_ready_count: number;
+  amended_ready_count: number;
+  net_newly_compliant_applications: number;
+  baseline_total_fail_findings: number;
+  amended_total_fail_findings: number;
+  net_fail_findings_delta: number;
+  estimated_review_cycles_saved: number;
+  estimated_examiner_hours_saved: number;
+  disposition_shifts: Array<{
+    application_id: string;
+    site_address: string;
+    baseline_disposition: OverallDisposition;
+    amended_disposition: OverallDisposition;
+  }>;
+  rule_transitions: Array<{
+    application_id: string;
+    site_address: string;
+    rule_id: string;
+    section_id: string;
+    baseline_status: FindingStatus;
+    amended_status: FindingStatus;
+    direction: string;
+    baseline_summary: string;
+    amended_summary: string;
+  }>;
+  latency_ms: number;
+}
+
+export async function fetchCodePacksListApi(): Promise<CodePackManifestItem[]> {
+  const res = await fetch(`${API_BASE}/api/code-packs`, { cache: "no-store" });
+  if (!res.ok) throw new Error("Failed to fetch code packs");
+  const body = await res.json();
+  return body.code_packs || [];
+}
+
+export async function fetchCodePackDetailApi(
+  packId: string
+): Promise<CodePackDetailResponse> {
+  const res = await fetch(
+    `${API_BASE}/api/code-packs/${encodeURIComponent(packId)}`,
+    { cache: "no-store" }
+  );
+  if (!res.ok) throw new Error(`Failed to fetch code pack '${packId}'`);
+  return res.json();
+}
+
+export async function searchCodePackRagApi(
+  packId: string,
+  query: string,
+  topK: number = 5
+): Promise<RagSearchHit[]> {
+  const res = await fetch(
+    `${API_BASE}/api/code-packs/${encodeURIComponent(packId)}/rag-search?q=${encodeURIComponent(query)}&top_k=${topK}`,
+    { cache: "no-store" }
+  );
+  if (!res.ok) throw new Error("Hybrid RAG search failed");
+  const body = await res.json();
+  return body.results || [];
+}
+
+export async function runOrdinanceImpactApi(
+  packId: string,
+  parameterOverrides: Record<string, Record<string, unknown>>
+): Promise<OrdinanceImpactReport> {
+  const res = await fetch(
+    `${API_BASE}/api/code-packs/${encodeURIComponent(packId)}/impact-analysis`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ parameter_overrides: parameterOverrides }),
+    }
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Impact simulation failed" }));
+    throw new Error(err.detail || "Impact simulation failed");
+  }
+  return res.json();
+}
