@@ -43,6 +43,18 @@ def _estimate_effective_dpi(page: fitz.Page) -> float | None:
     return round(max_dpi, 1) if max_dpi > 0 else None
 
 
+ROOM_CLUSTER_KEYWORDS = (
+    "KITCHEN",
+    "BATH",
+    "BEDROOM",
+    "LIVING",
+    "CLOSET",
+    "LOFT",
+    "LAUNDRY",
+    "DINING",
+)
+
+
 def _classify_from_text(text_upper: str) -> tuple[SheetType, str | None, float]:
     # 1. Check primary sheet header codes first (Cover Sheet G0.1 lists other sheets in its index!)
     if "SHEET G0.1" in text_upper or "PERMIT APPLICATION SUMMARY" in text_upper:
@@ -54,17 +66,28 @@ def _classify_from_text(text_upper: str) -> tuple[SheetType, str | None, float]:
     if "SHEET A3.0" in text_upper or "EXTERIOR BUILDING ELEVATIONS" in text_upper:
         return SheetType.ELEVATIONS, "A3.0", 0.99
 
-    # 2. Generic title fallbacks for arbitrary architectural plan sets
-    if "COVER SHEET" in text_upper:
+    # 2. Generic architectural title & content heuristics for real-world plan sets
+    if "COVER SHEET" in text_upper or "PROJECT DESCRIPTION" in text_upper:
         return SheetType.COVER_SHEET, None, 0.92
-    if "SITE PLAN" in text_upper:
+    if ("SITE PLAN" in text_upper or "PLOT PLAN" in text_upper) and len(text_upper) < 1800:
         return SheetType.SITE_PLAN, None, 0.90
-    if "FLOOR PLAN" in text_upper:
+    if "FLOOR PLAN" in text_upper or "MAIN FLOOR" in text_upper:
         return SheetType.FLOOR_PLAN, None, 0.90
     if "ELEVATION" in text_upper:
         return SheetType.ELEVATIONS, None, 0.90
-    if "DETAIL" in text_upper:
-        return SheetType.DETAILS, None, 0.85
+    if (
+        "BUILDING SECTION" in text_upper
+        or "WALL SECTION" in text_upper
+        or "DETAIL" in text_upper
+        or ("EL. 0'-0\"" in text_upper and "ATTIC" in text_upper)
+    ):
+        return SheetType.DETAILS, None, 0.87
+
+    # Room-label cluster heuristic (e.g., Wilkens ADUniverse floor plan sheets without 'FLOOR PLAN' title)
+    room_hits = sum(1 for kw in ROOM_CLUSTER_KEYWORDS if kw in text_upper)
+    if room_hits >= 4:
+        return SheetType.FLOOR_PLAN, None, 0.86
+
     if "APPLICATION" in text_upper:
         return SheetType.APPLICATION_FORM, None, 0.80
     return SheetType.OTHER, None, 0.50

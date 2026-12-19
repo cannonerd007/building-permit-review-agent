@@ -498,6 +498,18 @@ class DeterministicRuleEngine:
                     recommended_action="Submit a legible scaled Site Plan listing lot area and footprints of all existing and proposed structures.",
                 )
             lot_area = float(facts["lot_area_sqft"].value)
+            if lot_area <= 0:
+                return ComplianceFinding(
+                    finding_id=fid,
+                    rule_id=rid,
+                    category=rule.category,
+                    status=FindingStatus.MISSING_INFO,
+                    severity=rule.severity,
+                    summary="Site Plan declares a non-positive lot area (<= 0 sq ft); cannot compute lot coverage.",
+                    citation=citation,
+                    evidence=self._ev(facts, "lot_area_sqft"),
+                    recommended_action="Provide valid positive legal parcel area (sq ft) on Sheet A1.0 Site Plan.",
+                )
             house_fp = float(facts["existing_house_footprint_sqft"].value)
             other_fp = float(facts["existing_other_structures_footprint_sqft"].value) if self._fact_ready(facts, "existing_other_structures_footprint_sqft") else 0.0
             dadu_fp = float(facts["proposed_dadu_footprint_sqft"].value)

@@ -25,6 +25,29 @@ def _strip_md_inline(text: str) -> str:
     return s.strip()
 
 
+def _sanitize_pdf_base14_text(text: str) -> str:
+    """Normalize non-Latin1 Unicode punctuation/math symbols for PyMuPDF Base-14 Helvetica."""
+    replacements = {
+        "\u2192": "->",
+        "\u2190": "<-",
+        "\u2265": ">=",
+        "\u2264": "<=",
+        "\u2260": "!=",
+        "\u2014": "--",
+        "\u2013": "-",
+        "\u201c": '"',
+        "\u201d": '"',
+        "\u2018": "'",
+        "\u2019": "'",
+        "\u2022": "-",
+        "\u00b7": "-",
+    }
+    out = text
+    for src, dst in replacements.items():
+        out = out.replace(src, dst)
+    return out
+
+
 def export_letter_markdown(markdown_text: str) -> bytes:
     return (markdown_text.rstrip() + "\n").encode("utf-8")
 
@@ -174,7 +197,8 @@ def export_letter_pdf(
         width_chars: int = 86,
     ) -> None:
         nonlocal cursor_y
-        wrapped = textwrap.wrap(text, width=width_chars) or [""]
+        clean_text = _sanitize_pdf_base14_text(text)
+        wrapped = textwrap.wrap(clean_text, width=width_chars) or [""]
         for wline in wrapped:
             if cursor_y + line_gap > bottom_limit:
                 new_letter_page()
