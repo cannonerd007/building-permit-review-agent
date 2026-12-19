@@ -20,6 +20,7 @@ export interface DashboardKPIs {
 
 export interface ApplicationSummary {
   application_id: string;
+  permit_type?: string;
   site_address: string;
   parcel_apn: string;
   zoning_district: string;
@@ -125,12 +126,16 @@ export interface ApplicationDetail {
 
 export async function fetchApplications(params?: {
   disposition?: string;
+  permit_type?: string;
   signed_off_only?: boolean;
   search?: string;
 }): Promise<{ disclaimer: string; kpis: DashboardKPIs; applications: ApplicationSummary[] }> {
   const qs = new URLSearchParams();
   if (params?.disposition && params.disposition !== "ALL") {
     qs.set("disposition", params.disposition);
+  }
+  if (params?.permit_type && params.permit_type !== "ALL") {
+    qs.set("permit_type", params.permit_type);
   }
   if (params?.signed_off_only) {
     qs.set("signed_off_only", "true");
@@ -272,6 +277,7 @@ export async function uploadApplicationApi(
   pdfFile: File,
   options: {
     formJsonText?: string;
+    permitType?: string;
     siteAddress?: string;
     parcelApn?: string;
     applicantName?: string;
@@ -283,6 +289,9 @@ export async function uploadApplicationApi(
   fd.append("plan_pdf", pdfFile);
   if (options.formJsonText && options.formJsonText.trim()) {
     fd.append("form_json", options.formJsonText);
+  }
+  if (options.permitType && options.permitType.trim()) {
+    fd.append("permit_type", options.permitType.trim());
   }
   if (options.siteAddress && options.siteAddress.trim()) {
     fd.append("site_address", options.siteAddress.trim());

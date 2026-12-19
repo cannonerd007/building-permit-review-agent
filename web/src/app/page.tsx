@@ -47,6 +47,7 @@ export default function ReviewerDashboardQueuePage() {
   const [kpis, setKpis] = useState<DashboardKPIs | null>(null);
   const [apps, setApps] = useState<ApplicationSummary[]>([]);
   const [filter, setFilter] = useState<string>("ALL");
+  const [permitTypeFilter, setPermitTypeFilter] = useState<string>("ALL");
   const [signedOffOnly, setSignedOffOnly] = useState<boolean>(false);
   const [search, setSearch] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(true);
@@ -59,6 +60,7 @@ export default function ReviewerDashboardQueuePage() {
     try {
       const res = await fetchApplications({
         disposition: filter,
+        permit_type: permitTypeFilter,
         signed_off_only: signedOffOnly,
         search,
       });
@@ -73,7 +75,7 @@ export default function ReviewerDashboardQueuePage() {
     } finally {
       setLoading(false);
     }
-  }, [filter, signedOffOnly, search]);
+  }, [filter, permitTypeFilter, signedOffOnly, search]);
 
   useEffect(() => {
     loadQueue();
@@ -95,8 +97,9 @@ export default function ReviewerDashboardQueuePage() {
                 City of Seattle SDCI — Building Permit Review Copilot
               </h1>
               <p className="text-xs text-slate-400">
-                Code Pack: <code className="text-sky-300">seattle_wa_dadu_2026</code> •
-                Detached Accessory Dwelling Units (SMC 23.42.022 &amp; Ch. 23.44)
+                Pluggable Code Packs:{" "}
+                <code className="text-sky-300">seattle_wa_dadu_2026</code> &amp;{" "}
+                <code className="text-emerald-300">seattle_wa_deck_2026</code> (SDCI Tip 312)
               </p>
             </div>
           </div>
@@ -234,15 +237,26 @@ export default function ReviewerDashboardQueuePage() {
             </button>
           </div>
 
-          <div className="relative min-w-[260px] flex-1 max-w-sm">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search Case ID, address, APN, or zone..."
-              className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-sky-500"
-            />
+          <div className="flex items-center gap-2 min-w-[260px] flex-1 max-w-md justify-end">
+            <select
+              value={permitTypeFilter}
+              onChange={(e) => setPermitTypeFilter(e.target.value)}
+              className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 bg-white font-medium text-slate-700"
+            >
+              <option value="ALL">All Permit Types</option>
+              <option value="detached_adu">Detached ADU</option>
+              <option value="residential_deck">Residential Deck</option>
+            </select>
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search Case ID, address, APN, or zone..."
+                className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-sky-500"
+              />
+            </div>
           </div>
         </div>
 
@@ -286,12 +300,23 @@ export default function ReviewerDashboardQueuePage() {
                         className="hover:bg-sky-50/40 transition"
                       >
                         <td className="py-3.5 px-4 font-mono font-bold text-slate-900">
-                          <Link
-                            href={`/applications/${app.application_id}`}
-                            className="hover:text-sky-700 hover:underline"
-                          >
-                            {app.application_id}
-                          </Link>
+                          <div className="flex items-center gap-1.5">
+                            <Link
+                              href={`/applications/${app.application_id}`}
+                              className="hover:text-sky-700 hover:underline"
+                            >
+                              {app.application_id}
+                            </Link>
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${
+                                app.permit_type === "residential_deck"
+                                  ? "bg-teal-100 text-teal-800 border border-teal-200"
+                                  : "bg-sky-100 text-sky-800 border border-sky-200"
+                              }`}
+                            >
+                              {app.permit_type === "residential_deck" ? "DECK" : "DADU"}
+                            </span>
+                          </div>
                         </td>
                         <td className="py-3.5 px-4">
                           <div className="font-medium text-slate-900">

@@ -55,6 +55,7 @@ interface Props {
 
 export function UploadPermitModal({ open, onClose, onUploaded }: Props) {
   const [mode, setMode] = useState<"PDF_GIS" | "PDF_JSON">("PDF_GIS");
+  const [permitType, setPermitType] = useState<"detached_adu" | "residential_deck">("detached_adu");
   const [pdfFile, setPdfFile] = useState<File | null>(null);
 
   // PDF + Live Seattle GIS mode state
@@ -103,6 +104,7 @@ export function UploadPermitModal({ open, onClose, onUploaded }: Props) {
       const detail =
         mode === "PDF_GIS"
           ? await uploadApplicationApi(pdfFile, {
+              permitType,
               siteAddress: selectedParcel?.site_address || gisQuery,
               parcelApn: selectedParcel?.parcel_apn,
               applicantName,
@@ -110,6 +112,7 @@ export function UploadPermitModal({ open, onClose, onUploaded }: Props) {
               lookupLiveGis: true,
             })
           : await uploadApplicationApi(pdfFile, {
+              permitType,
               formJsonText: formJson,
             });
       onUploaded(detail.application_id);
@@ -171,6 +174,43 @@ export function UploadPermitModal({ open, onClose, onUploaded }: Props) {
               {error}
             </div>
           )}
+
+          {/* Permit Type / Pluggable Code Pack Selector */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Permit Type &amp; Active Seattle Code Pack
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setPermitType("detached_adu")}
+                className={`p-2.5 rounded-lg border text-left transition ${
+                  permitType === "detached_adu"
+                    ? "border-slate-900 bg-slate-900 text-white"
+                    : "border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                <div className="text-xs font-bold">Detached ADU (DADU)</div>
+                <div className="text-[10px] opacity-80 font-mono">
+                  seattle_wa_dadu_2026 • 18 rules
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPermitType("residential_deck")}
+                className={`p-2.5 rounded-lg border text-left transition ${
+                  permitType === "residential_deck"
+                    ? "border-slate-900 bg-slate-900 text-white"
+                    : "border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                <div className="text-xs font-bold">Residential Deck (Tip 312)</div>
+                <div className="text-[10px] opacity-80 font-mono">
+                  seattle_wa_deck_2026 • 12 rules
+                </div>
+              </button>
+            </div>
+          </div>
 
           {/* Step 1: PDF Upload */}
           <div>
