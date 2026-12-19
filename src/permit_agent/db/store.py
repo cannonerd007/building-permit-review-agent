@@ -15,6 +15,16 @@ from pathlib import Path
 from typing import Any
 
 from permit_agent.agent.orchestrator import AgentRunArtifact, PermitReviewOrchestrator
+from permit_agent.cityhall.public_records import (
+    PublicRecordsCopilot,
+    PublicRecordsOutput,
+    build_sample_pra_requests,
+)
+from permit_agent.cityhall.triage_311 import (
+    Service311TriageAgent,
+    Triage311Output,
+    build_sample_311_requests,
+)
 from permit_agent.diff.resubmission import ResubmissionDiffReport, compare_review_cycles
 from permit_agent.letter.generator import (
     generate_correction_letter,
@@ -130,6 +140,30 @@ class ReviewStore:
                 BEGIN
                     SELECT RAISE(ABORT, 'audit_events table is immutable: DELETE prohibited');
                 END;
+
+                CREATE TABLE IF NOT EXISTS service_311_tickets (
+                    request_id TEXT PRIMARY KEY,
+                    output_json TEXT NOT NULL,
+                    priority TEXT NOT NULL,
+                    assigned_department TEXT NOT NULL,
+                    requires_escalation INTEGER NOT NULL,
+                    signed_off INTEGER NOT NULL DEFAULT 0,
+                    signed_off_by TEXT,
+                    signed_off_at TEXT,
+                    updated_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS pra_requests (
+                    request_id TEXT PRIMARY KEY,
+                    output_json TEXT NOT NULL,
+                    disposition TEXT NOT NULL,
+                    requires_escalation INTEGER NOT NULL,
+                    total_redactions INTEGER NOT NULL,
+                    signed_off INTEGER NOT NULL DEFAULT 0,
+                    signed_off_by TEXT,
+                    signed_off_at TEXT,
+                    updated_at TEXT NOT NULL
+                );
                 """
             )
 
@@ -871,3 +905,287 @@ class ReviewStore:
             "rule_bottlenecks": leaderboard,
             "benchmark_calibration": bench_cal,
         }
+
+    # ------------------------------------------------------------------
+    # City Hall v2.0 — 311 Triage & Public Records (RCW 42.56) Store
+    # ------------------------------------------------------------------
+
+    def upsert_311_ticket(self, output: Triage311Output) -> dict[str, Any]:
+        now = _utc_now()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO service_311_tickets (
+                    request_id, output_json, priority, assigned_department,
+                    requires_escalation, signed_off, signed_off_by, signed_off_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(request_id) DO UPDATE SET
+                    output_json = excluded.output_json,
+                    priority = excluded.priority,
+                    assigned_department = excluded.assigned_department,
+                    requires_escalation = excluded.requires_escalation,
+                    signed_off = excluded.signed_off,
+                    signed_off_by = excluded.signed_off_by,
+                    signed_off_at = excluded.signed_off_at,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    output.request_id,
+                    output.model_dump_json(),
+                    output.priority,
+                    output.assigned_department,
+                    1 if output.requires_human_escalation else 0,
+                    1 if output.signed_off else 0,
+                    output.signed_off_by,
+                    output.signed_off_at,
+                    now,
+                ),
+            )
+            conn.execute(
+                """
+                INSERT INTO audit_events (
+                    application_id, actor_type, actor_id, event_type,
+                    timestamp_utc, duration_ms, summary, details_json
+                ) VALUES (?, 'AGENT', 'Service311TriageAgent', 'TRIAGE_311_REQUEST', ?, NULL, ?, ?)
+                """,
+                (
+                    output.request_id,
+                    now,
+                    f"Triaged 311 ticket {output.request_id} -> {output.assigned_department} ({output.priority}, SLA {output.sla_hours}h).",
+                    json.dumps(
+                        {
+                            "routing_rule_id": output.routing_rule_id,
+                            "citation": output.citation.section_id,
+                            "requires_human_escalation": output.requires_human_escalation,
+                        }
+                    ),
+                ),
+            )
+        return output.model_dump()
+
+    def list_311_tickets(self) -> dict[str, Any]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT output_json FROM service_311_tickets ORDER BY request_id DESC"
+            ).fetchall()
+        tickets = [json.loads(r["output_json"]) for r in rows]
+        return {
+            "summary": {
+                "total": len(tickets),
+                "emergency_p0": sum(1 for t in tickets if t["priority"] == "EMERGENCY_P0"),
+                "needs_escalation": sum(1 for t in tickets if t["requires_human_escalation"] and not t["signed_off"]),
+                "signed_off": sum(1 for t in tickets if t["signed_off"]),
+            },
+            "tickets": tickets,
+        }
+
+    def sign_off_311_ticket(
+        self,
+        request_id: str,
+        officer_id: str,
+        override_department: str | None = None,
+        notes: str = "",
+    ) -> dict[str, Any]:
+        if not officer_id.strip():
+            raise ValueError("officer_id is required for 311 dispatch sign-off.")
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT output_json FROM service_311_tickets WHERE request_id = ?",
+                (request_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(f"311 ticket '{request_id}' not found.")
+
+            out = Triage311Output.model_validate_json(row["output_json"])
+            if override_department and override_department.strip():
+                out.assigned_department = override_department.strip()
+            now = _utc_now()
+            out.signed_off = True
+            out.signed_off_by = officer_id.strip()
+            out.signed_off_at = now
+            out.requires_human_escalation = False
+
+            conn.execute(
+                """
+                UPDATE service_311_tickets
+                SET output_json = ?, assigned_department = ?, requires_escalation = 0,
+                    signed_off = 1, signed_off_by = ?, signed_off_at = ?, updated_at = ?
+                WHERE request_id = ?
+                """,
+                (
+                    out.model_dump_json(),
+                    out.assigned_department,
+                    out.signed_off_by,
+                    now,
+                    now,
+                    request_id,
+                ),
+            )
+            conn.execute(
+                """
+                INSERT INTO audit_events (
+                    application_id, actor_type, actor_id, event_type,
+                    timestamp_utc, duration_ms, summary, details_json
+                ) VALUES (?, 'HUMAN_REVIEWER', ?, 'HUMAN_311_DISPATCH_SIGNOFF', ?, NULL, ?, ?)
+                """,
+                (
+                    request_id,
+                    out.signed_off_by,
+                    now,
+                    f"Dispatcher '{out.signed_off_by}' approved 311 dispatch to {out.assigned_department}.",
+                    json.dumps({"notes": notes.strip(), "department": out.assigned_department}),
+                ),
+            )
+        return out.model_dump()
+
+    def upsert_pra_request(self, output: PublicRecordsOutput) -> dict[str, Any]:
+        now = _utc_now()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO pra_requests (
+                    request_id, output_json, disposition, requires_escalation,
+                    total_redactions, signed_off, signed_off_by, signed_off_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(request_id) DO UPDATE SET
+                    output_json = excluded.output_json,
+                    disposition = excluded.disposition,
+                    requires_escalation = excluded.requires_escalation,
+                    total_redactions = excluded.total_redactions,
+                    signed_off = excluded.signed_off,
+                    signed_off_by = excluded.signed_off_by,
+                    signed_off_at = excluded.signed_off_at,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    output.request_id,
+                    output.model_dump_json(),
+                    output.disposition,
+                    1 if output.requires_human_escalation else 0,
+                    output.total_redactions,
+                    1 if output.signed_off else 0,
+                    output.signed_off_by,
+                    output.signed_off_at,
+                    now,
+                ),
+            )
+            conn.execute(
+                """
+                INSERT INTO audit_events (
+                    application_id, actor_type, actor_id, event_type,
+                    timestamp_utc, duration_ms, summary, details_json
+                ) VALUES (?, 'AGENT', 'PublicRecordsCopilot', 'PROCESS_PRA_REDACTION', ?, NULL, ?, ?)
+                """,
+                (
+                    output.request_id,
+                    now,
+                    f"Processed PRA request {output.request_id}: {output.total_redactions} redaction(s), disposition={output.disposition}.",
+                    json.dumps(
+                        {
+                            "deadline": output.five_business_day_deadline,
+                            "requires_human_escalation": output.requires_human_escalation,
+                            "citations": [c.section_id for c in output.citations],
+                        }
+                    ),
+                ),
+            )
+        return output.model_dump()
+
+    def list_pra_requests(self) -> dict[str, Any]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT output_json FROM pra_requests ORDER BY request_id DESC"
+            ).fetchall()
+        items = [json.loads(r["output_json"]) for r in rows]
+        return {
+            "summary": {
+                "total": len(items),
+                "total_redactions": sum(int(x["total_redactions"]) for x in items),
+                "needs_legal_escalation": sum(
+                    1 for x in items if x["requires_human_escalation"] and not x["signed_off"]
+                ),
+                "signed_off": sum(1 for x in items if x["signed_off"]),
+            },
+            "requests": items,
+        }
+
+    def sign_off_pra_request(
+        self,
+        request_id: str,
+        officer_id: str,
+        resolution_note: str = "",
+    ) -> dict[str, Any]:
+        if not officer_id.strip():
+            raise ValueError("officer_id is required for Public Records Act sign-off.")
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT output_json FROM pra_requests WHERE request_id = ?",
+                (request_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(f"PRA request '{request_id}' not found.")
+
+            out = PublicRecordsOutput.model_validate_json(row["output_json"])
+            if out.requires_human_escalation and not resolution_note.strip():
+                raise ValueError(
+                    "A legal resolution_note is required to sign off a NEEDS_LEGAL_ESCALATION public records request."
+                )
+            now = _utc_now()
+            out.signed_off = True
+            out.signed_off_by = officer_id.strip()
+            out.signed_off_at = now
+            out.requires_human_escalation = False
+            if resolution_note.strip():
+                out.response_letter_markdown = (
+                    out.response_letter_markdown.rstrip()
+                    + f"\n\n---\n**PUBLIC DISCLOSURE OFFICER SIGN-OFF:** Verified by **{out.signed_off_by}** on `{now}`. Determination: *{resolution_note.strip()}*\n"
+                )
+
+            conn.execute(
+                """
+                UPDATE pra_requests
+                SET output_json = ?, requires_escalation = 0, signed_off = 1,
+                    signed_off_by = ?, signed_off_at = ?, updated_at = ?
+                WHERE request_id = ?
+                """,
+                (out.model_dump_json(), out.signed_off_by, now, now, request_id),
+            )
+            conn.execute(
+                """
+                INSERT INTO audit_events (
+                    application_id, actor_type, actor_id, event_type,
+                    timestamp_utc, duration_ms, summary, details_json
+                ) VALUES (?, 'HUMAN_REVIEWER', ?, 'HUMAN_PRA_DISCLOSURE_SIGNOFF', ?, NULL, ?, ?)
+                """,
+                (
+                    request_id,
+                    out.signed_off_by,
+                    now,
+                    f"Public Disclosure Officer '{out.signed_off_by}' signed off PRA request {request_id}.",
+                    json.dumps({"resolution_note": resolution_note.strip()}),
+                ),
+            )
+        return out.model_dump()
+
+    def seed_cityhall_if_empty(
+        self,
+        triage_agent: Service311TriageAgent | None = None,
+        pra_copilot: PublicRecordsCopilot | None = None,
+    ) -> dict[str, int]:
+        with self._connect() as conn:
+            c311 = int(conn.execute("SELECT COUNT(*) AS cnt FROM service_311_tickets").fetchone()["cnt"])
+            cpra = int(conn.execute("SELECT COUNT(*) AS cnt FROM pra_requests").fetchone()["cnt"])
+
+        seeded_311 = 0
+        seeded_pra = 0
+        if c311 == 0:
+            agent = triage_agent or Service311TriageAgent()
+            for req in build_sample_311_requests():
+                self.upsert_311_ticket(agent.triage_request(req))
+                seeded_311 += 1
+        if cpra == 0:
+            copilot = pra_copilot or PublicRecordsCopilot()
+            for req in build_sample_pra_requests():
+                self.upsert_pra_request(copilot.process_request(req))
+                seeded_pra += 1
+        return {"seeded_311": seeded_311, "seeded_pra": seeded_pra}

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+import os
 from pathlib import Path
 from typing import Any, Literal
 
@@ -25,6 +26,15 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from permit_agent.agent.orchestrator import PermitReviewOrchestrator
+from permit_agent.cityhall.public_records import (
+    CandidateRecordDoc,
+    PublicRecordsCopilot,
+    PublicRecordsRequest,
+)
+from permit_agent.cityhall.triage_311 import (
+    Citizen311Request,
+    Service311TriageAgent,
+)
 from permit_agent.code_pack import (
     CodePack,
     discover_code_packs,
@@ -67,6 +77,33 @@ class SignOffRequest(BaseModel):
     notes: str = ""
 
 
+class Create311RequestPayload(BaseModel):
+    request_id: str | None = None
+    description: str = Field(min_length=5)
+    location_address: str = Field(min_length=3)
+    reporter_name: str = "Seattle Resident"
+
+
+class SignOff311Payload(BaseModel):
+    officer_id: str = Field(min_length=1)
+    override_department: str | None = None
+    notes: str = ""
+
+
+class CreatePRARequestPayload(BaseModel):
+    request_id: str | None = None
+    requester_name: str = Field(min_length=1)
+    requester_org: str | None = None
+    request_text: str = Field(min_length=5)
+    declared_commercial_purpose: bool = False
+    documents: list[CandidateRecordDoc] = Field(default_factory=list)
+
+
+class SignOffPRAPayload(BaseModel):
+    officer_id: str = Field(min_length=1)
+    resolution_note: str = ""
+
+
 def create_app(
     db_path: str | Path | None = None,
     uploads_dir: str | Path | None = None,
@@ -74,8 +111,14 @@ def create_app(
     auto_seed: bool = True,
 ) -> FastAPI:
     repo_root = Path(__file__).resolve().parents[3]
-    resolved_db = Path(db_path) if db_path else get_default_db_path()
-    resolved_uploads = Path(uploads_dir) if uploads_dir else (repo_root / "uploads")
+    env_db = os.environ.get("PERMIT_DB_PATH")
+    env_uploads = os.environ.get("PERMIT_UPLOADS_DIR")
+    resolved_db = Path(db_path) if db_path else (Path(env_db) if env_db else get_default_db_path())
+    resolved_uploads = (
+        Path(uploads_dir)
+        if uploads_dir
+        else (Path(env_uploads) if env_uploads else (repo_root / "uploads"))
+    )
     resolved_uploads.mkdir(parents=True, exist_ok=True)
 
     code_pack = CodePack.load(code_pack_dir or get_default_code_pack_dir())
@@ -86,11 +129,15 @@ def create_app(
     orchestrators_by_permit_type: dict[str, PermitReviewOrchestrator] = {
         p.manifest.permit_type: PermitReviewOrchestrator(code_pack=p, gis_client=gis_client)
         for p in all_packs.values()
+        if p.manifest.permit_type != "cityhall_311_pra"
     }
     orchestrator = orchestrators_by_permit_type.get(
         code_pack.manifest.permit_type,
         PermitReviewOrchestrator(code_pack=code_pack, gis_client=gis_client),
     )
+    cityhall_pack = all_packs.get("seattle_wa_cityhall_v2")
+    triage_311_agent = Service311TriageAgent(code_pack=cityhall_pack)
+    pra_copilot = PublicRecordsCopilot(code_pack=cityhall_pack)
     store = ReviewStore(db_path=resolved_db)
 
     def resolve_orchestrator(permit_type: str) -> PermitReviewOrchestrator:
@@ -106,6 +153,10 @@ def create_app(
     async def lifespan(_app: FastAPI):
         if auto_seed:
             store.seed_from_benchmark_if_empty(orchestrator=orchestrator)
+            store.seed_cityhall_if_empty(
+                triage_agent=triage_311_agent,
+                pra_copilot=pra_copilot,
+            )
         yield
 
     app = FastAPI(
@@ -465,6 +516,84 @@ def create_app(
             },
         )
 
+    # ------------------------------------------------------------------
+    # City Hall v2.0 — 311 Service Request Triage & Public Records (RCW 42.56)
+    # ------------------------------------------------------------------
+
+    @app.get("/api/cityhall/311")
+    def list_311_requests() -> dict[str, Any]:
+        return {"disclaimer": GOVERNANCE_DISCLAIMER, **store.list_311_tickets()}
+
+    @app.post("/api/cityhall/311")
+    def submit_311_request(payload: Create311RequestPayload) -> dict[str, Any]:
+        req_id = (
+            payload.request_id.strip()
+            if payload.request_id and payload.request_id.strip()
+            else f"311-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}"
+        )
+        req = Citizen311Request(
+            request_id=req_id,
+            description=payload.description,
+            location_address=payload.location_address,
+            reporter_name=payload.reporter_name,
+        )
+        output = triage_311_agent.triage_request(req)
+        saved = store.upsert_311_ticket(output)
+        return {"disclaimer": GOVERNANCE_DISCLAIMER, "ticket": saved}
+
+    @app.post("/api/cityhall/311/{request_id}/sign-off")
+    def sign_off_311(request_id: str, payload: SignOff311Payload) -> dict[str, Any]:
+        try:
+            saved = store.sign_off_311_ticket(
+                request_id=request_id,
+                officer_id=payload.officer_id,
+                override_department=payload.override_department,
+                notes=payload.notes,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"disclaimer": GOVERNANCE_DISCLAIMER, "ticket": saved}
+
+    @app.get("/api/cityhall/pra")
+    def list_pra_requests() -> dict[str, Any]:
+        return {"disclaimer": GOVERNANCE_DISCLAIMER, **store.list_pra_requests()}
+
+    @app.post("/api/cityhall/pra")
+    def submit_pra_request(payload: CreatePRARequestPayload) -> dict[str, Any]:
+        req_id = (
+            payload.request_id.strip()
+            if payload.request_id and payload.request_id.strip()
+            else f"PRA-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}"
+        )
+        req = PublicRecordsRequest(
+            request_id=req_id,
+            requester_name=payload.requester_name,
+            requester_org=payload.requester_org,
+            request_text=payload.request_text,
+            declared_commercial_purpose=payload.declared_commercial_purpose,
+            received_date=datetime.now(timezone.utc).date().isoformat(),
+            documents=payload.documents,
+        )
+        output = pra_copilot.process_request(req)
+        saved = store.upsert_pra_request(output)
+        return {"disclaimer": GOVERNANCE_DISCLAIMER, "request": saved}
+
+    @app.post("/api/cityhall/pra/{request_id}/sign-off")
+    def sign_off_pra(request_id: str, payload: SignOffPRAPayload) -> dict[str, Any]:
+        try:
+            saved = store.sign_off_pra_request(
+                request_id=request_id,
+                officer_id=payload.officer_id,
+                resolution_note=payload.resolution_note,
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"disclaimer": GOVERNANCE_DISCLAIMER, "request": saved}
+
     return app
 
 
@@ -472,4 +601,6 @@ app = create_app()
 
 
 def run_server() -> None:
-    uvicorn.run("permit_agent.api.app:app", host="127.0.0.1", port=8000, reload=False)
+    host = os.environ.get("PERMIT_API_HOST", "127.0.0.1")
+    port = int(os.environ.get("PERMIT_API_PORT", "8000"))
+    uvicorn.run("permit_agent.api.app:app", host=host, port=port, reload=False)
