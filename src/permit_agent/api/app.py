@@ -47,6 +47,10 @@ from permit_agent.letter.exporter import (
     export_letter_markdown,
     export_letter_pdf,
 )
+from permit_agent.precheck.simulator import (
+    PermitWhatIfSimulator,
+    WhatIfSimulationInput,
+)
 from permit_agent.schemas import ApplicationForm, FindingStatus
 
 GOVERNANCE_DISCLAIMER = (
@@ -126,26 +130,56 @@ def create_app(
     if code_pack.manifest.pack_id not in all_packs:
         all_packs[code_pack.manifest.pack_id] = code_pack
     gis_client = SeattleGISClient()
-    orchestrators_by_permit_type: dict[str, PermitReviewOrchestrator] = {
-        p.manifest.permit_type: PermitReviewOrchestrator(code_pack=p, gis_client=gis_client)
+    orchestrators_by_pack_id: dict[str, PermitReviewOrchestrator] = {
+        p.manifest.pack_id: PermitReviewOrchestrator(code_pack=p, gis_client=gis_client)
         for p in all_packs.values()
         if p.manifest.permit_type != "cityhall_311_pra"
     }
-    orchestrator = orchestrators_by_permit_type.get(
-        code_pack.manifest.permit_type,
+    orchestrators_by_permit_type: dict[str, PermitReviewOrchestrator] = {}
+    for p in all_packs.values():
+        if p.manifest.permit_type == "cityhall_311_pra":
+            continue
+        existing = orchestrators_by_permit_type.get(p.manifest.permit_type)
+        if existing is None or p.manifest.jurisdiction == code_pack.manifest.jurisdiction:
+            orchestrators_by_permit_type[p.manifest.permit_type] = orchestrators_by_pack_id[
+                p.manifest.pack_id
+            ]
+    orchestrator = orchestrators_by_pack_id.get(
+        code_pack.manifest.pack_id,
         PermitReviewOrchestrator(code_pack=code_pack, gis_client=gis_client),
     )
+    what_if_simulator = PermitWhatIfSimulator(code_packs=all_packs)
     cityhall_pack = all_packs.get("seattle_wa_cityhall_v2")
     triage_311_agent = Service311TriageAgent(code_pack=cityhall_pack)
     pra_copilot = PublicRecordsCopilot(code_pack=cityhall_pack)
     store = ReviewStore(db_path=resolved_db)
 
-    def resolve_orchestrator(permit_type: str) -> PermitReviewOrchestrator:
-        orch = orchestrators_by_permit_type.get(permit_type)
+    def resolve_orchestrator(
+        permit_type: str | None = None,
+        code_pack_id: str | None = None,
+        jurisdiction: str | None = None,
+    ) -> PermitReviewOrchestrator:
+        if code_pack_id:
+            orch = orchestrators_by_pack_id.get(code_pack_id)
+            if orch is None:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Unsupported code_pack_id '{code_pack_id}'. Supported: {sorted(orchestrators_by_pack_id.keys())}",
+                )
+            return orch
+        if permit_type and jurisdiction:
+            for orch in orchestrators_by_pack_id.values():
+                if (
+                    orch.code_pack.manifest.permit_type == permit_type
+                    and orch.code_pack.manifest.jurisdiction == jurisdiction
+                ):
+                    return orch
+        ptype = permit_type or "detached_adu"
+        orch = orchestrators_by_permit_type.get(ptype)
         if orch is None:
             raise HTTPException(
                 status_code=400,
-                detail=f"Unsupported permit_type '{permit_type}'. Supported: {sorted(orchestrators_by_permit_type.keys())}",
+                detail=f"Unsupported permit_type '{ptype}'. Supported: {sorted(orchestrators_by_permit_type.keys())}",
             )
         return orch
 
@@ -241,6 +275,7 @@ def create_app(
         form_json: str | None = Form(default=None),
         form_file: UploadFile | None = File(default=None),
         permit_type: str | None = Form(default=None),
+        code_pack_id: str | None = Form(default=None),
         site_address: str | None = Form(default=None),
         parcel_apn: str | None = Form(default=None),
         applicant_name: str | None = Form(default=None),
@@ -301,9 +336,15 @@ def create_app(
         saved_pdf.write_bytes(pdf_bytes)
 
         resolved_ptype = permit_type or (form.permit_type if form else "detached_adu")
-        active_orch = resolve_orchestrator(resolved_ptype)
+        resolved_jurisdiction = form.jurisdiction if form else None
+        active_orch = resolve_orchestrator(
+            permit_type=resolved_ptype,
+            code_pack_id=code_pack_id,
+            jurisdiction=resolved_jurisdiction,
+        )
         if form is not None:
-            form.permit_type = resolved_ptype
+            form.permit_type = active_orch.code_pack.manifest.permit_type
+            form.jurisdiction = active_orch.code_pack.manifest.jurisdiction
 
         use_gis = bool(lookup_live_gis or site_address or parcel_apn)
         artifact = active_orch.review_application(
@@ -593,6 +634,82 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {"disclaimer": GOVERNANCE_DISCLAIMER, "request": saved}
+
+    # ------------------------------------------------------------------
+    # Phase 8 (v2.5) — Applicant Self-Service Pre-Check & What-If Simulator
+    # ------------------------------------------------------------------
+
+    @app.post("/api/precheck/simulate")
+    def simulate_precheck(payload: WhatIfSimulationInput) -> dict[str, Any]:
+        try:
+            result = what_if_simulator.simulate(payload)
+            return result.model_dump()
+        except (KeyError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/precheck/compare-cities")
+    def compare_precheck_cities(payload: WhatIfSimulationInput) -> dict[str, Any]:
+        try:
+            comparisons = what_if_simulator.compare_across_adu_jurisdictions(payload)
+            return {
+                "count": len(comparisons),
+                "comparisons": [c.model_dump() for c in comparisons],
+            }
+        except (KeyError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/precheck/pdf")
+    async def ephemeral_pdf_precheck(
+        plan_pdf: UploadFile = File(...),
+        code_pack_id: str = Form(default="seattle_wa_dadu_2026"),
+        site_address: str | None = Form(default=None),
+        parcel_apn: str | None = Form(default=None),
+        applicant_name: str | None = Form(default="Pre-Check Applicant"),
+        lookup_live_gis: bool = Form(default=False),
+    ) -> dict[str, Any]:
+        """Run an ephemeral pre-submission mock plan check on a PDF without entering the City Hall queue."""
+        import tempfile
+
+        pdf_bytes = await plan_pdf.read()
+        if len(pdf_bytes) < 100 or not pdf_bytes.startswith(b"%PDF"):
+            raise HTTPException(status_code=400, detail="Uploaded file is not a valid PDF document.")
+
+        active_orch = resolve_orchestrator(code_pack_id=code_pack_id)
+        with tempfile.TemporaryDirectory(prefix="permit_precheck_") as tmpdir:
+            tmp_pdf = Path(tmpdir) / "precheck_plan_set.pdf"
+            tmp_pdf.write_bytes(pdf_bytes)
+            artifact = active_orch.review_application(
+                pdf_path=tmp_pdf,
+                site_address=site_address,
+                parcel_apn=parcel_apn,
+                applicant_name=applicant_name,
+                application_id="PRECHECK-PDF",
+                lookup_live_gis=bool(lookup_live_gis or site_address or parcel_apn),
+            )
+
+        ro = artifact.review_output
+        counts = {"PASS": 0, "FAIL": 0, "ESCALATE": 0, "MISSING_INFO": 0}
+        for f in ro.findings:
+            counts[f.status.value] = counts.get(f.status.value, 0) + 1
+        readiness_pct = round((counts["PASS"] / max(len(ro.findings), 1)) * 100.0, 1)
+
+        return {
+            "ephemeral": True,
+            "code_pack_id": active_orch.code_pack.manifest.pack_id,
+            "jurisdiction_name": active_orch.code_pack.manifest.jurisdiction_name,
+            "permit_type_name": active_orch.code_pack.manifest.permit_type_name,
+            "overall_disposition": ro.overall_disposition.value,
+            "readiness_score_pct": readiness_pct,
+            "status_counts": counts,
+            "extracted_facts": ro.extracted_facts,
+            "findings": [f.model_dump() for f in ro.findings],
+            "correction_letter_markdown": ro.correction_letter_markdown,
+            "latency_seconds": ro.latency_seconds,
+            "disclaimer": (
+                "Applicant Ephemeral PDF Pre-Check — Not Entered Into Official City Hall Queue "
+                "and Not an Official Permit Determination."
+            ),
+        }
 
     return app
 
