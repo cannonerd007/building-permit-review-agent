@@ -1,0 +1,15 @@
+{
+  "pack_id": "seattle_wa_cityhall_v2",
+  "jurisdiction": "seattle_wa",
+  "jurisdiction_name": "City of Seattle, WA",
+  "permit_type": "cityhall_311_pra",
+  "permit_type_name": "City Hall v2.0 — 311 Triage & Public Records (RCW 42.56)",
+  "version": "2026.2.0",
+  "effective_date": "2026-01-01",
+  "supported_zones": ["CITYWIDE"],
+  "corpus_files": [
+    "corpus/seattle_311_routing_sla.md",
+    "corpus/wa_rcw_42_56_public_records.md"
+  ],
+  "rule_count": 11
+}
