@@ -34,7 +34,13 @@ uv run permit-eval --baseline-form-only
 # 5. Run Phase 1 full agent across all 28 benchmark PDFs & generate scorecard
 uv run permit-run-benchmark
 
-# 6. Review a single permit package and print the drafted Correction Letter
+# 6. Review a raw real-world architectural PDF + live Seattle GIS address (Zero JSON!)
+uv run permit-review \
+  --pdf /path/to/dadu_plans.pdf \
+  --address "3531 Bagley Ave N" \
+  --app-id "PERMIT-LIVE-01"
+
+# 6b. Or review a structured benchmark case directory
 uv run permit-review --case-dir benchmarks/seattle_wa_dadu_v1/cases/CASE-024
 
 # 7. Compare Cycle #1 vs. Cycle #2 revised permit submittals
@@ -80,3 +86,4 @@ Open **http://localhost:3000** to inspect the triage queue, upload new PDF permi
 - [x] Phase 1: Hybrid vector/zoomed-crop extraction pipeline, deterministic Python rule engine, Hybrid RAG + citation gate, Plan-Act-Observe orchestrator & correction letter generator
 - [x] Phase 2: Human-in-the-Loop reviewer dashboard (`web/`), FastAPI backend, trigger-protected immutable SQLite audit store, escalation resolution & `.pdf`/`.docx`/`.md` correction letter exporter
 - [x] Phase 3: Architectural notation & DPI/boundary calibration suite, Cycle-2 Resubmission Diffing (`permit-diff` + UI), Time-Saved ROI & Bottleneck Analytics Dashboard (`/analytics`), and Pilot Readiness Report (`docs/PILOT_READINESS_REPORT.md`)
+- [x] Phase 4 (v1.5): Live City of Seattle ArcGIS Parcel/Zoning/ECA Client (`SeattleGISClient`), PDF-only + GIS auto-intake (`--address` / UI live GIS card), Plan-vs-GIS discrepancy detection, and real `seattle.gov` ADUniverse architectural PDF validation
