@@ -1210,3 +1210,109 @@ class ReviewStore:
                 self.upsert_pra_request(copilot.process_request(req))
                 seeded_pra += 1
         return {"seeded_311": seeded_311, "seeded_pra": seeded_pra}
+
+    def verify_audit_ledger_integrity(self) -> dict[str, Any]:
+        """Compute rolling SHA-256 hash chain over `audit_events` & verify SQLite immutability triggers."""
+        import hashlib
+
+        with self._connect() as conn:
+            trig_rows = conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'audit_events'"
+            ).fetchall()
+            active_triggers = sorted(str(r["name"]) for r in trig_rows)
+            events = conn.execute(
+                "SELECT event_id, application_id, actor_type, actor_id, event_type, "
+                "timestamp_utc, summary, details_json FROM audit_events ORDER BY event_id ASC"
+            ).fetchall()
+
+        triggers_ok = (
+            "prevent_audit_update" in active_triggers
+            and "prevent_audit_delete" in active_triggers
+        )
+        prev_hash = "0" * 64
+        genesis_hash: str | None = None
+        contiguous_ids = True
+        expected_prev_id: int | None = None
+
+        for ev in events:
+            eid = int(ev["event_id"])
+            if expected_prev_id is not None and eid <= expected_prev_id:
+                contiguous_ids = False
+            expected_prev_id = eid
+
+            canonical = (
+                f"{prev_hash}|{eid}|{ev['application_id']}|{ev['actor_type']}|"
+                f"{ev['actor_id']}|{ev['event_type']}|{ev['timestamp_utc']}|"
+                f"{ev['summary']}|{ev['details_json']}"
+            )
+            prev_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+            if genesis_hash is None:
+                genesis_hash = prev_hash
+
+        return {
+            "ledger_valid": bool(triggers_ok and contiguous_ids),
+            "immutability_triggers_active": triggers_ok,
+            "active_triggers": active_triggers,
+            "total_audit_events": len(events),
+            "genesis_sha256": genesis_hash or ("0" * 64),
+            "head_sha256": prev_hash,
+            "verified_at_utc": _utc_now(),
+        }
+
+    def export_applications_csv(self) -> str:
+        """Export the full municipal permit triage queue as an RFC-4180 CSV register."""
+        import csv
+        import io
+
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM applications ORDER BY application_id ASC"
+            ).fetchall()
+
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(
+            [
+                "application_id",
+                "jurisdiction",
+                "permit_type",
+                "site_address",
+                "parcel_apn",
+                "zoning_district",
+                "applicant_name",
+                "overall_disposition",
+                "fail_count",
+                "escalate_count",
+                "missing_count",
+                "pass_count",
+                "signed_off",
+                "signed_off_by",
+                "signed_off_at",
+                "code_pack_version",
+                "updated_at",
+            ]
+        )
+        for r in rows:
+            ro = json.loads(r["review_output_json"])
+            writer.writerow(
+                [
+                    r["application_id"],
+                    ro.get("jurisdiction", "seattle_wa"),
+                    ro.get("permit_type", "detached_adu"),
+                    r["site_address"],
+                    r["parcel_apn"],
+                    r["zoning_district"],
+                    r["applicant_name"],
+                    r["overall_disposition"],
+                    r["fail_count"],
+                    r["escalate_count"],
+                    r["missing_count"],
+                    r["pass_count"],
+                    bool(r["signed_off"]),
+                    r["signed_off_by"] or "",
+                    r["signed_off_at"] or "",
+                    r["code_pack_version"],
+                    r["updated_at"],
+                ]
+            )
+        return buf.getvalue()

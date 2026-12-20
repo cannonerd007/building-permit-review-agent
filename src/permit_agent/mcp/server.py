@@ -36,7 +36,7 @@ from permit_agent.rag.retriever import HybridCodeRetriever
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "building-permit-review-agent"
-SERVER_VERSION = "3.0.0"
+SERVER_VERSION = "3.5.0"
 
 
 class PermitMCPServer:

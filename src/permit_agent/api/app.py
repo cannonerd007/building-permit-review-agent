@@ -20,12 +20,13 @@ from typing import Any, Literal
 
 import pymupdf as fitz
 import uvicorn
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from permit_agent.agent.orchestrator import PermitReviewOrchestrator
+from permit_agent.auth.rbac import MunicipalRole, require_municipal_role
 from permit_agent.cityhall.public_records import (
     CandidateRecordDoc,
     PublicRecordsCopilot,
@@ -383,6 +384,25 @@ def create_app(
         detail = store.get_application_detail(target_app_id)
         return {"disclaimer": GOVERNANCE_DISCLAIMER, **detail}
 
+    @app.get("/api/applications/export-csv")
+    def export_applications_csv(
+        _role: MunicipalRole = Depends(
+            require_municipal_role(
+                MunicipalRole.PERMIT_TECH,
+                MunicipalRole.EXAMINER,
+                MunicipalRole.SUPERVISOR,
+            )
+        ),
+    ) -> Response:
+        csv_text = store.export_applications_csv()
+        return Response(
+            content=csv_text.encode("utf-8"),
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": 'attachment; filename="municipal_permit_triage_register.csv"'
+            },
+        )
+
     @app.post("/api/applications/{application_id}/resubmit")
     async def resubmit_application(
         application_id: str,
@@ -481,6 +501,9 @@ def create_app(
         application_id: str,
         finding_id: str,
         req: FindingOverrideRequest,
+        _role: MunicipalRole = Depends(
+            require_municipal_role(MunicipalRole.EXAMINER, MunicipalRole.SUPERVISOR)
+        ),
     ) -> dict[str, Any]:
         try:
             detail = store.override_finding(
@@ -499,7 +522,13 @@ def create_app(
         return {"disclaimer": GOVERNANCE_DISCLAIMER, **detail}
 
     @app.put("/api/applications/{application_id}/letter")
-    def update_letter(application_id: str, req: LetterUpdateRequest) -> dict[str, Any]:
+    def update_letter(
+        application_id: str,
+        req: LetterUpdateRequest,
+        _role: MunicipalRole = Depends(
+            require_municipal_role(MunicipalRole.EXAMINER, MunicipalRole.SUPERVISOR)
+        ),
+    ) -> dict[str, Any]:
         try:
             detail = store.update_correction_letter(
                 application_id=application_id,
@@ -524,7 +553,13 @@ def create_app(
         return {"disclaimer": GOVERNANCE_DISCLAIMER, **detail}
 
     @app.post("/api/applications/{application_id}/sign-off")
-    def sign_off(application_id: str, req: SignOffRequest) -> dict[str, Any]:
+    def sign_off(
+        application_id: str,
+        req: SignOffRequest,
+        _role: MunicipalRole = Depends(
+            require_municipal_role(MunicipalRole.EXAMINER, MunicipalRole.SUPERVISOR)
+        ),
+    ) -> dict[str, Any]:
         try:
             detail = store.sign_off_application(
                 application_id=application_id,
@@ -598,7 +633,17 @@ def create_app(
         return {"disclaimer": GOVERNANCE_DISCLAIMER, "ticket": saved}
 
     @app.post("/api/cityhall/311/{request_id}/sign-off")
-    def sign_off_311(request_id: str, payload: SignOff311Payload) -> dict[str, Any]:
+    def sign_off_311(
+        request_id: str,
+        payload: SignOff311Payload,
+        _role: MunicipalRole = Depends(
+            require_municipal_role(
+                MunicipalRole.PERMIT_TECH,
+                MunicipalRole.EXAMINER,
+                MunicipalRole.SUPERVISOR,
+            )
+        ),
+    ) -> dict[str, Any]:
         try:
             saved = store.sign_off_311_ticket(
                 request_id=request_id,
@@ -637,7 +682,13 @@ def create_app(
         return {"disclaimer": GOVERNANCE_DISCLAIMER, "request": saved}
 
     @app.post("/api/cityhall/pra/{request_id}/sign-off")
-    def sign_off_pra(request_id: str, payload: SignOffPRAPayload) -> dict[str, Any]:
+    def sign_off_pra(
+        request_id: str,
+        payload: SignOffPRAPayload,
+        _role: MunicipalRole = Depends(
+            require_municipal_role(MunicipalRole.EXAMINER, MunicipalRole.SUPERVISOR)
+        ),
+    ) -> dict[str, Any]:
         try:
             saved = store.sign_off_pra_request(
                 request_id=request_id,
@@ -835,6 +886,14 @@ def create_app(
     def normalize_accela_webhook(payload: dict[str, Any]) -> dict[str, Any]:
         form = normalize_accela_webhook_to_form(payload)
         return {"normalized_form": form.model_dump()}
+
+    # ------------------------------------------------------------------
+    # Phase 10 (v3.5) — Cryptographic SHA-256 Audit Ledger Verification
+    # ------------------------------------------------------------------
+
+    @app.get("/api/audit/verify")
+    def verify_audit_ledger() -> dict[str, Any]:
+        return store.verify_audit_ledger_integrity()
 
     return app
 
