@@ -28,7 +28,12 @@ def format_accela_v4_payload(app_detail: dict[str, Any]) -> dict[str, Any]:
     jurisdiction = ro.get("jurisdiction", form.get("jurisdiction", "seattle_wa"))
     permit_type = ro.get("permit_type", form.get("permit_type", "detached_adu"))
 
-    agency_code = "SEATTLE" if jurisdiction == "seattle_wa" else "SANJOSE"
+    agency_map = {
+        "seattle_wa": "SEATTLE",
+        "sanjose_ca": "SANJOSE",
+        "austin_tx": "AUSTIN",
+    }
+    agency_code = agency_map.get(jurisdiction, jurisdiction.upper())
     accela_workflow_status_map = {
         "READY_FOR_VERIFICATION": "Approved - Pending Issuance" if signed_off else "Pre-Check Passed (Await Examiner)",
         "CORRECTIONS_REQUIRED": "Additional Info Required" if signed_off else "Draft Corrections Ready (Await Examiner)",
@@ -182,10 +187,17 @@ def normalize_accela_webhook_to_form(webhook_payload: dict[str, Any]) -> Applica
     contacts = rec.get("contacts") or [{}]
 
     agency = str(webhook_payload.get("serviceProviderCode", "SEATTLE")).upper()
-    jurisdiction = "sanjose_ca" if "SANJOSE" in agency or "SJ" == agency else "seattle_wa"
+    if "SANJOSE" in agency or agency == "SJ":
+        jurisdiction = "sanjose_ca"
+        default_zone = "R-1-8"
+    elif "AUSTIN" in agency or agency == "ATX":
+        jurisdiction = "austin_tx"
+        default_zone = "SF-3"
+    else:
+        jurisdiction = "seattle_wa"
+        default_zone = "NR3"
     sub_type = str((rec.get("type") or {}).get("subType", "Detached ADU")).lower()
     permit_type = "residential_deck" if "deck" in sub_type else "detached_adu"
-    default_zone = "R-1-8" if jurisdiction == "sanjose_ca" else "NR3"
 
     return ApplicationForm(
         application_id=str(rec.get("customId") or rec.get("id") or "ACCELA-IMPORT-001"),

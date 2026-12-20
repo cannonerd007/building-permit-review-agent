@@ -1,0 +1,284 @@
+[
+  {
+    "rule_id": "COMP_REQUIRED_SHEETS",
+    "category": "COMPLETENESS",
+    "title": "Required DSD Residential Drawing Sheets (Site, Floor, Elevations)",
+    "description": "Submittal package to Austin DSD must include SITE_PLAN, FLOOR_PLAN, and ELEVATIONS sheets.",
+    "section_id": "Austin DSD Residential Checklist §1.1",
+    "corpus_file": "corpus/austin_dsd_submittal_trees_watershed.md",
+    "excerpt": "All new residential ADU / Two-Unit building permit applications submitted to Austin Development Services Department (DSD) AB+C Portal must contain: (1) Plot / Site Plan (SITE_PLAN), (2) Dimensioned Floor Plan (FLOOR_PLAN), and (3) Exterior Building Elevations (ELEVATIONS).",
+    "severity": "BLOCKING",
+    "parameters": {
+      "required_sheets": ["SITE_PLAN", "FLOOR_PLAN", "ELEVATIONS"]
+    },
+    "exceptions": [],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "COMP_SITE_PLAN_ANNOTATIONS",
+    "category": "COMPLETENESS",
+    "title": "Plot / Site Plan Graphic Standards & Scan Legibility",
+    "description": "Plot plan must clearly display North arrow, scale, parcel lines, and legible dimensions.",
+    "section_id": "Austin DSD Residential Checklist §1.2",
+    "corpus_file": "corpus/austin_dsd_submittal_trees_watershed.md",
+    "excerpt": "Every Plot / Site Plan must legibly show a North Arrow, Architectural/Engineering Scale, legal lot lines, existing and proposed building footprints, and >= 150 DPI readable setback callouts.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "require_north_arrow": true,
+      "require_scale": true,
+      "require_lot_dimensions": true,
+      "min_confidence": 0.75
+    },
+    "exceptions": [],
+    "escalation_conditions": [
+      "Low-DPI raster scan (< 0.75 confidence) triggers ESCALATE."
+    ]
+  },
+  {
+    "rule_id": "COMP_APPLICANT_SIGNATURE",
+    "category": "COMPLETENESS",
+    "title": "Owner Signature & AB+C Application Consistency",
+    "description": "Application must carry owner/agent signature and match architectural plan figures.",
+    "section_id": "Austin DSD Residential Checklist §1.3",
+    "corpus_file": "corpus/austin_dsd_submittal_trees_watershed.md",
+    "excerpt": "Residential New Construction and Addition applications must carry an owner or authorized agent signature and match the floor-area and coverage calculations shown on the architectural drawings.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "require_signature": true,
+      "linear_discrepancy_threshold_ft": 0.5,
+      "area_discrepancy_threshold_pct": 2.0
+    },
+    "exceptions": [],
+    "escalation_conditions": [
+      "Material form-vs-plan discrepancy triggers ESCALATE."
+    ]
+  },
+  {
+    "rule_id": "ELIG_ZONING_DISTRICT",
+    "category": "ELIGIBILITY",
+    "title": "Permitted Austin Single-Family Zoning District (HOME)",
+    "description": "Detached ADUs are permitted by right in SF-1, SF-2, SF-3, and SF-3-NP districts.",
+    "section_id": "Austin LDC § 25-2-774(A)",
+    "corpus_file": "corpus/austin_ldc_25_2_774_home.md",
+    "excerpt": "Under Austin Land Development Code § 25-2-774 and the HOME Initiative, Detached Accessory Dwelling Units / secondary residential units are permitted by right on residential lots zoned SF-1, SF-2, SF-3, and SF-3-NP.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "permitted_zones": ["SF-1", "SF-2", "SF-3", "SF-3-NP"],
+      "prohibited_zone_prefixes": ["LI", "MI", "HI", "IP", "IG"]
+    },
+    "exceptions": [],
+    "escalation_conditions": [
+      "PUD or Commercial/Mixed-Use districts escalate to DSD Land Use Review."
+    ]
+  },
+  {
+    "rule_id": "ELIG_MAX_ADU_COUNT",
+    "category": "ELIGIBILITY",
+    "title": "Maximum Secondary Units per SF Lot (HOME 3-Unit Cap)",
+    "description": "Up to 2 accessory/secondary units (3 total units including primary residence) permitted on an SF lot.",
+    "section_id": "Austin LDC § 25-2-492 & HOME §2",
+    "corpus_file": "corpus/austin_ldc_25_2_774_home.md",
+    "excerpt": "Under the HOME Initiative amendments to SF-1, SF-2, and SF-3 zoning districts, up to three (3) total dwelling units (one primary residence plus up to 2 accessory/secondary units) are permitted.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "max_total_adus": 2
+    },
+    "exceptions": [],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "AREA_MAX_GFA",
+    "category": "FLOOR_AREA",
+    "title": "Maximum Secondary Unit Gross Floor Area (1,100 sq ft)",
+    "description": "Chargeable ADU GFA must not exceed 1,100.0 sq ft (up to 200 sq ft attached garage exclusion).",
+    "section_id": "Austin LDC § 25-2-774(C)(5)",
+    "corpus_file": "corpus/austin_ldc_25_2_774_home.md",
+    "excerpt": "The maximum gross floor area of a Detached Secondary / Accessory Dwelling Unit shall not exceed 1,100.0 square feet (excluding up to 200 sq ft of unconditioned attached garage/carport storage).",
+    "severity": "BLOCKING",
+    "parameters": {
+      "max_chargeable_gfa_sqft": 1100.0,
+      "max_garage_exclusion_sqft": 200.0,
+      "max_bike_storage_exclusion_sqft": 0.0
+    },
+    "exceptions": [
+      "Up to 200 sq ft attached garage/carport excluded."
+    ],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "COV_MAX_LOT_COVERAGE",
+    "category": "LOT_COVERAGE",
+    "title": "Maximum Structure / Impervious Lot Coverage (45%)",
+    "description": "Combined structure coverage on SF-3 parcels cannot exceed 45.0% of lot area.",
+    "section_id": "Austin LDC § 25-2-492(D)",
+    "corpus_file": "corpus/austin_ldc_25_2_774_home.md",
+    "excerpt": "In SF-2 and SF-3 single-family residential districts, maximum structure/impervious coverage threshold for ministerial ADU screening shall not exceed 45.0% of lot area.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "max_lot_coverage_pct": 45.0
+    },
+    "exceptions": [],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "HEIGHT_MAX_LIMIT",
+    "category": "HEIGHT",
+    "title": "Building Height Limit (30 ft Base / 35 ft Pitched Roof)",
+    "description": "Max 30.0 ft base height; up to 35.0 ft maximum ridge height for >= 4:12 pitched roofs.",
+    "section_id": "Austin LDC § 25-2-774(C)(6)",
+    "corpus_file": "corpus/austin_ldc_25_2_774_home.md",
+    "excerpt": "A Detached Secondary Dwelling Unit may not exceed 30.0 feet in base building height (up to 35.0 feet maximum ridge height with a pitched roof >= 4:12).",
+    "severity": "BLOCKING",
+    "parameters": {
+      "max_base_height_ft": 30.0,
+      "min_pitch_for_bonus_rise_per_12": 4.0,
+      "pitched_roof_bonus_ft": 5.0
+    },
+    "exceptions": [
+      "+5.0 ft pitched-roof ridge allowance when roof pitch >= 4:12."
+    ],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "SETBACK_FRONT",
+    "category": "SETBACKS",
+    "title": "Front Yard Setback (25 ft Standard / 15 ft 3-Unit HOME)",
+    "description": "25.0 ft front yard setback in SF-3 (reduced to 15.0 ft when 3 total units are proposed under HOME).",
+    "section_id": "Austin LDC § 25-2-492(D) Front",
+    "corpus_file": "corpus/austin_ldc_25_2_774_home.md",
+    "excerpt": "Standard front yard setback in SF-1, SF-2, and SF-3 districts is 25.0 feet (reducible to 15.0 feet when 3 total dwelling units are sited under HOME three-unit residential standards).",
+    "severity": "BLOCKING",
+    "parameters": {
+      "standard_front_setback_ft": 25.0,
+      "three_plus_units_front_setback_ft": 15.0,
+      "unit_threshold_for_reduction": 3
+    },
+    "exceptions": [
+      "15.0 ft front yard setback when 3+ total residential units are on the parcel."
+    ],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "SETBACK_REAR",
+    "category": "SETBACKS",
+    "title": "Rear Yard Setback (5.0 ft Standard / 0 ft Public Alley)",
+    "description": "Minimum 5.0-foot rear yard setback (0.0 ft if abutting dedicated public alley).",
+    "section_id": "Austin LDC § 25-2-774(C)(2) Rear",
+    "corpus_file": "corpus/austin_ldc_25_2_774_home.md",
+    "excerpt": "A Detached Secondary Dwelling Unit must maintain at least a 5.0-foot rear yard setback (0.0 feet where adjacent to a dedicated public alley right-of-way).",
+    "severity": "BLOCKING",
+    "parameters": {
+      "standard_rear_setback_ft": 5.0,
+      "alley_rear_setback_ft": 0.0
+    },
+    "exceptions": [
+      "0.0 ft rear setback where abutting dedicated public alley."
+    ],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "SETBACK_SIDE_MIN",
+    "category": "SETBACKS",
+    "title": "Interior Side Yard Setback (5.0 ft Minimum)",
+    "description": "Minimum 5.0-foot interior side yard setback per Austin LDC § 25-2-492(D).",
+    "section_id": "Austin LDC § 25-2-492(D) Side",
+    "corpus_file": "corpus/austin_ldc_25_2_774_home.md",
+    "excerpt": "A Detached Secondary Dwelling Unit in SF-1, SF-2, or SF-3 must maintain a minimum 5.0-foot interior side yard setback from side property lines.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "min_side_setback_ft": 5.0
+    },
+    "exceptions": [],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "SETBACK_BUILDING_SEPARATION",
+    "category": "SETBACKS",
+    "title": "Minimum Building-to-Building Separation (10.0 ft)",
+    "description": "Minimum 10.0-foot clear horizontal separation between Detached ADU and primary dwelling.",
+    "section_id": "Austin LDC § 25-2-774(C)(4)",
+    "corpus_file": "corpus/austin_ldc_25_2_774_home.md",
+    "excerpt": "Per Austin LDC § 25-2-774(C)(4), a Detached Secondary Dwelling Unit must be separated from the primary residential structure and all other habitable buildings on the site by a minimum clear horizontal distance of 10.0 feet.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "min_separation_ft": 10.0
+    },
+    "exceptions": [],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "ACCESS_PEDESTRIAN_PATH",
+    "category": "SITE_ACCESS",
+    "title": "AFD Exterior Firefighter Access Pathway (3.0 ft Min)",
+    "description": "Minimum 3.0-foot unobstructed exterior pathway from street frontage to ADU entry.",
+    "section_id": "Austin Fire Dept IFC §503.1.1",
+    "corpus_file": "corpus/austin_dsd_submittal_trees_watershed.md",
+    "excerpt": "An unobstructed exterior pedestrian and firefighter hose-pull pathway at least 3.0 feet wide must connect the public street right-of-way to the primary entrance of the rear Detached ADU.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "min_path_width_ft": 3.0
+    },
+    "exceptions": [],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "PARKING_OFF_STREET",
+    "category": "PARKING",
+    "title": "Off-Street Parking Minimum Repeal (0 Spaces Required)",
+    "description": "0 off-street vehicle parking spaces required citywide per Ordinance No. 20231102-028.",
+    "section_id": "Austin Ord. 20231102-028",
+    "corpus_file": "corpus/austin_ldc_25_2_774_home.md",
+    "excerpt": "Pursuant to City of Austin Ordinance No. 20231102-028 amending LDC Chapter 25-6, 0 off-street motor vehicle parking spaces are required citywide for residential primary and accessory dwelling units.",
+    "severity": "INFO",
+    "parameters": {
+      "min_parking_spaces_required": 0
+    },
+    "exceptions": [],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "ESC_CONVERSION_WAIVER",
+    "category": "OVERLAY_DISCRETIONARY",
+    "title": "Nonconforming Garage Conversion Verification",
+    "description": "Pre-existing nonconforming garage conversions escalate for DSD Planner permit history & fire-wall verification.",
+    "section_id": "Austin LDC § 25-2-551",
+    "corpus_file": "corpus/austin_dsd_submittal_trees_watershed.md",
+    "excerpt": "Conversion of a legally permitted, pre-existing nonconforming detached garage or accessory building encroaching into a standard setback requires discretionary DSD Residential Planner verification.",
+    "severity": "WARNING",
+    "parameters": {},
+    "exceptions": [],
+    "escalation_conditions": [
+      "is_garage_conversion == true triggers ESCALATE."
+    ]
+  },
+  {
+    "rule_id": "ESC_CRITICAL_AREAS_TREES",
+    "category": "OVERLAY_DISCRETIONARY",
+    "title": "Barton Springs / Edwards Aquifer & Protected/Heritage Trees",
+    "description": "Escalates parcels in SOS/Edwards Aquifer zones or impacting >= 19\" Protected / >= 24\" Heritage Trees.",
+    "section_id": "Austin LDC § 25-8-602 & SOS",
+    "corpus_file": "corpus/austin_dsd_submittal_trees_watershed.md",
+    "excerpt": "Parcels located within the Barton Springs Zone (SOS Ordinance), Edwards Aquifer Recharge Zone, or impacting a Protected Tree (>= 19\" diameter) / Heritage Tree (>= 24\" diameter per LDC § 25-8-602) must escalate.",
+    "severity": "WARNING",
+    "parameters": {},
+    "exceptions": [],
+    "escalation_conditions": [
+      "eca_flag != null or exceptional_tree_conflict == true triggers ESCALATE."
+    ]
+  },
+  {
+    "rule_id": "ESC_HISTORIC_SHORELINE_OVERLAY",
+    "category": "OVERLAY_DISCRETIONARY",
+    "title": "Historic Landmark (H/HD) & Atlas 14 Floodplain Overlay",
+    "description": "Escalates parcels with Historic Landmark (H/HD) overlays or Atlas 14 100-year Floodplain encroachment.",
+    "section_id": "Austin LDC § 25-2-351 & Floodplain",
+    "corpus_file": "corpus/austin_dsd_submittal_trees_watershed.md",
+    "excerpt": "Parcels bearing a Historic Landmark (H) or Historic Area (HD) combining district overlay, or intersecting the Austin Atlas 14 100-Year / 25-Year Regulatory Floodplain, must escalate.",
+    "severity": "WARNING",
+    "parameters": {},
+    "escalation_conditions": [
+      "historic_or_shoreline_overlay != null triggers ESCALATE."
+    ],
+    "exceptions": []
+  }
+]

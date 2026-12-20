@@ -1,0 +1,15 @@
+{
+  "pack_id": "austin_tx_adu_2026",
+  "jurisdiction": "austin_tx",
+  "jurisdiction_name": "City of Austin, TX",
+  "permit_type": "detached_adu",
+  "permit_type_name": "Detached ADU / Two-Unit Residential (LDC 25-2-774 & HOME)",
+  "version": "2026.1.0",
+  "effective_date": "2026-01-01",
+  "supported_zones": ["SF-1", "SF-2", "SF-3", "SF-3-NP"],
+  "corpus_files": [
+    "corpus/austin_ldc_25_2_774_home.md",
+    "corpus/austin_dsd_submittal_trees_watershed.md"
+  ],
+  "rule_count": 17
+}
