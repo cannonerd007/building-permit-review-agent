@@ -16,13 +16,17 @@ import {
   RefreshCw,
   BarChart3,
   BookOpen,
+  FileDown,
   Landmark,
   Sliders,
 } from "lucide-react";
 import {
   ApplicationSummary,
+  AuditLedgerVerification,
   DashboardKPIs,
   fetchApplications,
+  fetchAuditLedgerVerificationApi,
+  getApplicationsCsvExportUrl,
 } from "@/lib/api";
 import { GovernanceBanner } from "@/components/GovernanceBanner";
 import { UploadPermitModal } from "@/components/UploadPermitModal";
@@ -56,6 +60,8 @@ export default function ReviewerDashboardQueuePage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [uploadOpen, setUploadOpen] = useState<boolean>(false);
+  const [auditVerification, setAuditVerification] =
+    useState<AuditLedgerVerification | null>(null);
 
   const loadQueue = useCallback(async () => {
     setLoading(true);
@@ -69,6 +75,9 @@ export default function ReviewerDashboardQueuePage() {
       });
       setKpis(res.kpis);
       setApps(res.applications);
+      fetchAuditLedgerVerificationApi()
+        .then((v) => setAuditVerification(v))
+        .catch(() => null);
     } catch (err) {
       setError(
         err instanceof Error
@@ -99,11 +108,22 @@ export default function ReviewerDashboardQueuePage() {
               <h1 className="text-base font-bold tracking-tight">
                 Municipal Building Permit &amp; City Hall AI Copilot
               </h1>
-              <p className="text-xs text-slate-400">
-                Multi-Jurisdiction Packs:{" "}
-                <code className="text-sky-300">seattle_wa_dadu_2026</code>,{" "}
-                <code className="text-emerald-300">seattle_wa_deck_2026</code> &amp;{" "}
-                <code className="text-violet-300">sanjose_ca_adu_2026</code>
+              <p className="text-xs text-slate-400 flex flex-wrap items-center gap-1.5">
+                <span>Multi-State Packs:</span>
+                <code className="text-sky-300">WA</code>
+                <span>•</span>
+                <code className="text-violet-300">CA</code>
+                <span>•</span>
+                <code className="text-amber-300">TX</code>
+                {auditVerification?.ledger_valid && (
+                  <span
+                    className="ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-mono"
+                    title={`SHA-256 Head: ${auditVerification.head_sha256} (${auditVerification.total_audit_events} immutable events)`}
+                  >
+                    <ShieldCheck className="w-3 h-3" />
+                    SHA-256 Ledger Verified ({auditVerification.total_audit_events})
+                  </span>
+                )}
               </p>
             </div>
           </div>
@@ -137,6 +157,14 @@ export default function ReviewerDashboardQueuePage() {
               <BarChart3 className="w-3.5 h-3.5" />
               <span>ROI &amp; Bottlenecks</span>
             </Link>
+            <a
+              href={getApplicationsCsvExportUrl()}
+              className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium flex items-center gap-1.5 text-slate-200 border border-slate-700"
+              title="Download full municipal permit triage register as CSV"
+            >
+              <FileDown className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Export CSV</span>
+            </a>
             <button
               onClick={loadQueue}
               className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium flex items-center gap-1.5 text-slate-200 border border-slate-700"

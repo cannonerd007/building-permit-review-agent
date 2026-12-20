@@ -885,3 +885,27 @@ export async function runOrdinanceImpactApi(
   }
   return res.json();
 }
+
+// ---------------------------------------------------------------------------
+// Phase 10 (v3.5) — Cryptographic SHA-256 Audit Ledger & CSV Queue Register
+// ---------------------------------------------------------------------------
+
+export interface AuditLedgerVerification {
+  ledger_valid: boolean;
+  immutability_triggers_active: boolean;
+  active_triggers: string[];
+  total_audit_events: number;
+  genesis_sha256: string;
+  head_sha256: string;
+  verified_at_utc: string;
+}
+
+export async function fetchAuditLedgerVerificationApi(): Promise<AuditLedgerVerification> {
+  const res = await fetch(`${API_BASE}/api/audit/verify`, { cache: "no-store" });
+  if (!res.ok) throw new Error("Failed to verify audit ledger");
+  return res.json();
+}
+
+export function getApplicationsCsvExportUrl(): string {
+  return `${API_BASE}/api/applications/export-csv`;
+}

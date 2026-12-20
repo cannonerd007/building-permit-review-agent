@@ -56,7 +56,10 @@ interface Props {
 export function UploadPermitModal({ open, onClose, onUploaded }: Props) {
   const [mode, setMode] = useState<"PDF_GIS" | "PDF_JSON">("PDF_GIS");
   const [codePackId, setCodePackId] = useState<
-    "seattle_wa_dadu_2026" | "seattle_wa_deck_2026" | "sanjose_ca_adu_2026"
+    | "seattle_wa_dadu_2026"
+    | "seattle_wa_deck_2026"
+    | "sanjose_ca_adu_2026"
+    | "austin_tx_adu_2026"
   >("seattle_wa_dadu_2026");
   const permitType =
     codePackId === "seattle_wa_deck_2026" ? "residential_deck" : "detached_adu";
@@ -186,7 +189,7 @@ export function UploadPermitModal({ open, onClose, onUploaded }: Props) {
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
               Jurisdiction &amp; Pluggable Code Pack
             </label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => setCodePackId("seattle_wa_dadu_2026")}
@@ -196,7 +199,7 @@ export function UploadPermitModal({ open, onClose, onUploaded }: Props) {
                     : "border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100"
                 }`}
               >
-                <div className="text-xs font-bold">Seattle Detached ADU</div>
+                <div className="text-xs font-bold">Seattle, WA Detached ADU</div>
                 <div className="text-[10px] opacity-80 font-mono">
                   seattle_wa_dadu_2026 • 18 rules
                 </div>
@@ -210,7 +213,7 @@ export function UploadPermitModal({ open, onClose, onUploaded }: Props) {
                     : "border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100"
                 }`}
               >
-                <div className="text-xs font-bold">Seattle Deck (Tip 312)</div>
+                <div className="text-xs font-bold">Seattle, WA Deck (Tip 312)</div>
                 <div className="text-[10px] opacity-80 font-mono">
                   seattle_wa_deck_2026 • 12 rules
                 </div>
@@ -224,9 +227,23 @@ export function UploadPermitModal({ open, onClose, onUploaded }: Props) {
                     : "border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100"
                 }`}
               >
-                <div className="text-xs font-bold">San Jose, CA ADU</div>
+                <div className="text-xs font-bold">San Jose, CA Detached ADU</div>
                 <div className="text-[10px] opacity-80 font-mono">
                   sanjose_ca_adu_2026 • 17 rules
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCodePackId("austin_tx_adu_2026")}
+                className={`p-2.5 rounded-lg border text-left transition ${
+                  codePackId === "austin_tx_adu_2026"
+                    ? "border-slate-900 bg-slate-900 text-white"
+                    : "border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                <div className="text-xs font-bold">Austin, TX ADU (HOME)</div>
+                <div className="text-[10px] opacity-80 font-mono">
+                  austin_tx_adu_2026 • 17 rules
                 </div>
               </button>
             </div>

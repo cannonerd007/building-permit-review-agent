@@ -82,6 +82,12 @@ const PACK_OPTIONS = [
     zones: ["R-1-8", "R-1-5", "R-1-2", "R-1", "R-2", "R-M", "HI"],
   },
   {
+    id: "austin_tx_adu_2026",
+    label: "Austin, TX — Detached ADU (LDC 25-2-774 & HOME Initiative)",
+    defaultZone: "SF-3",
+    zones: ["SF-1", "SF-2", "SF-3", "SF-3-NP", "LI"],
+  },
+  {
     id: "seattle_wa_deck_2026",
     label: "Seattle, WA — Residential Deck (SDCI Tip 312 & SRC R312)",
     defaultZone: "NR3",
@@ -698,7 +704,7 @@ export default function ApplicantPreCheckPage() {
                     className="w-full py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-xs"
                   >
                     <Globe2 className="w-4 h-4 text-violet-400" />
-                    <span>Compare Design Across Seattle, WA vs. San Jose, CA</span>
+                    <span>Compare Across 3 US States: Seattle WA vs. San Jose CA vs. Austin TX</span>
                   </button>
                 )}
               </div>
@@ -786,7 +792,7 @@ export default function ApplicantPreCheckPage() {
                     Close
                   </button>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {cityComparisons.map((c) => {
                     const failedRules = c.findings.filter((f) => f.status === "FAIL");
                     return (
