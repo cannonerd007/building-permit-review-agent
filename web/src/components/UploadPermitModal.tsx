@@ -5,9 +5,11 @@ import { Upload, X, FileText, MapPin, Search, CheckCircle2 } from "lucide-react"
 import {
   BatchTriageReport,
   GISParcelRecord,
+  getSampleDxfDownloadUrl,
   searchSeattleGisParcelsApi,
   uploadApplicationApi,
   uploadBatchZipApi,
+  uploadDxfApplicationApi,
 } from "@/lib/api";
 
 const SAMPLE_FORM_TEMPLATE = JSON.stringify(
@@ -56,7 +58,7 @@ interface Props {
 }
 
 export function UploadPermitModal({ open, onClose, onUploaded }: Props) {
-  const [mode, setMode] = useState<"PDF_GIS" | "PDF_JSON" | "BATCH_ZIP">("PDF_GIS");
+  const [mode, setMode] = useState<"PDF_GIS" | "PDF_JSON" | "BATCH_ZIP" | "CAD_DXF">("PDF_GIS");
   const [codePackId, setCodePackId] = useState<
     | "seattle_wa_dadu_2026"
     | "seattle_wa_deck_2026"
@@ -67,6 +69,7 @@ export function UploadPermitModal({ open, onClose, onUploaded }: Props) {
     codePackId === "seattle_wa_deck_2026" ? "residential_deck" : "detached_adu";
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [zipFile, setZipFile] = useState<File | null>(null);
+  const [dxfFile, setDxfFile] = useState<File | null>(null);
   const [batchReport, setBatchReport] = useState<BatchTriageReport | null>(null);
 
   // PDF + Live Seattle GIS mode state
@@ -105,6 +108,30 @@ export function UploadPermitModal({ open, onClose, onUploaded }: Props) {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (mode === "CAD_DXF") {
+      if (!dxfFile) {
+        setError("Please select an AutoCAD ASCII .dxf site drawing.");
+        return;
+      }
+      setSubmitting(true);
+      setError(null);
+      try {
+        const detail = await uploadDxfApplicationApi(
+          dxfFile,
+          codePackId,
+          applicantName,
+          customAppId || undefined
+        );
+        onUploaded(detail.application_id);
+        onClose();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "CAD DXF intake failed");
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
     if (mode === "BATCH_ZIP") {
       if (!zipFile) {
         setError("Please select a .zip archive containing architectural PDF plan sets.");
@@ -210,7 +237,18 @@ export function UploadPermitModal({ open, onClose, onUploaded }: Props) {
                 : "border-transparent text-slate-500 hover:text-slate-800"
             }`}
           >
-            Batch .ZIP Intake (Bulk Queue)
+            Batch .ZIP Intake
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode("CAD_DXF")}
+            className={`px-3 py-2 text-xs font-bold rounded-t-lg border-b-2 ${
+              mode === "CAD_DXF"
+                ? "border-emerald-600 text-slate-900 bg-white"
+                : "border-transparent text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            CAD .DXF Direct Geometry
           </button>
         </div>
 
@@ -286,8 +324,45 @@ export function UploadPermitModal({ open, onClose, onUploaded }: Props) {
             </div>
           </div>
 
-          {/* Step 1: PDF or Batch ZIP Upload */}
-          {mode === "BATCH_ZIP" ? (
+          {/* Step 1: PDF, CAD DXF, or Batch ZIP Upload */}
+          {mode === "CAD_DXF" ? (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-semibold text-slate-700">
+                  1. AutoCAD ASCII `.dxf` Site Drawing (Shoelace Area + Exact Setback Geometry)
+                </label>
+                <div className="flex items-center gap-2 text-[11px]">
+                  <a
+                    href={getSampleDxfDownloadUrl(true)}
+                    className="text-emerald-700 hover:underline font-semibold"
+                  >
+                    Sample Compliant .DXF
+                  </a>
+                  <span className="text-slate-300">|</span>
+                  <a
+                    href={getSampleDxfDownloadUrl(false)}
+                    className="text-rose-700 hover:underline font-semibold"
+                  >
+                    Sample Violation .DXF
+                  </a>
+                </div>
+              </div>
+              <label className="flex items-center justify-center gap-2 border-2 border-dashed border-emerald-300 hover:border-emerald-500 rounded-lg p-4 cursor-pointer bg-emerald-50/40 transition">
+                <FileText className="w-5 h-5 text-emerald-600" />
+                <span className="text-xs text-slate-800 font-medium">
+                  {dxfFile
+                    ? `${dxfFile.name} (${(dxfFile.size / 1024).toFixed(1)} KB)`
+                    : "Click to choose AutoCAD .dxf drawing"}
+                </span>
+                <input
+                  type="file"
+                  accept=".dxf,application/dxf,text/plain"
+                  className="hidden"
+                  onChange={(e) => setDxfFile(e.target.files?.[0] || null)}
+                />
+              </label>
+            </div>
+          ) : mode === "BATCH_ZIP" ? (
             <div className="space-y-3">
               <label className="block text-xs font-semibold text-slate-700">
                 1. Multi-Permit `.zip` Archive (Up to 25 PDF Plan Sets + Optional JSON Forms)
@@ -347,7 +422,7 @@ export function UploadPermitModal({ open, onClose, onUploaded }: Props) {
           )}
 
           {/* Step 2A: Live Seattle GIS Address / PIN Lookup */}
-          {mode === "BATCH_ZIP" ? null : mode === "PDF_GIS" ? (
+          {mode === "BATCH_ZIP" || mode === "CAD_DXF" ? null : mode === "PDF_GIS" ? (
             <div className="space-y-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">

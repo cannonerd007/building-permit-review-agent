@@ -962,6 +962,9 @@ export interface CompiledCodePackBundle {
   smoke_test_pass_count: number;
   smoke_test_total_rules: number;
   grounding_verified: boolean;
+  defaulted_parameters?: string[];
+  requires_human_review?: boolean;
+  review_warnings?: string[];
 }
 
 export async function uploadBatchZipApi(
@@ -1028,4 +1031,73 @@ export async function downloadCompiledCodePackZipApi(
   a.click();
   a.remove();
   window.URL.revokeObjectURL(url);
+}
+
+// ---------------------------------------------------------------------------
+// Phase 12 (v4.5) — AutoCAD .DXF Direct Geometry Intake & Live Hot-Install
+// ---------------------------------------------------------------------------
+
+export function getSampleDxfDownloadUrl(compliant: boolean = true): string {
+  return `${API_BASE}/api/cad/sample-dxf?compliant=${compliant ? "true" : "false"}`;
+}
+
+export async function uploadDxfApplicationApi(
+  dxfFile: File,
+  codePackId: string,
+  applicantName?: string,
+  applicationId?: string
+): Promise<ApplicationDetail> {
+  const fd = new FormData();
+  fd.append("cad_dxf", dxfFile);
+  fd.append("code_pack_id", codePackId);
+  if (applicantName && applicantName.trim()) {
+    fd.append("applicant_name", applicantName.trim());
+  }
+  if (applicationId && applicationId.trim()) {
+    fd.append("application_id", applicationId.trim());
+  }
+  const res = await fetch(`${API_BASE}/api/applications/upload-dxf`, {
+    method: "POST",
+    body: fd,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "CAD DXF intake failed" }));
+    throw new Error(err.detail || "CAD DXF intake failed");
+  }
+  return res.json();
+}
+
+export async function hotInstallCompiledCodePackApi(
+  payload: OrdinanceCompilePayload,
+  persistToDisk: boolean = false,
+  allowDefaultedParameters: boolean = false
+): Promise<{
+  installed: boolean;
+  pack_id: string;
+  registered_code_packs: string[];
+  bundle: CompiledCodePackBundle;
+}> {
+  const res = await fetch(
+    `${API_BASE}/api/compiler/install?persist_to_disk=${persistToDisk ? "true" : "false"}&allow_defaulted_parameters=${allowDefaultedParameters ? "true" : "false"}`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Permit-Role": "supervisor",
+      },
+      body: JSON.stringify(payload),
+    }
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Code Pack hot-install failed" }));
+    const d = err.detail;
+    if (d && typeof d === "object") {
+      const missing = Array.isArray(d.defaulted_parameters)
+        ? ` Missing from ordinance text: ${d.defaulted_parameters.join(", ")}.`
+        : "";
+      throw new Error(`${d.message || "Code Pack hot-install refused."}${missing}`);
+    }
+    throw new Error(d || "Code Pack hot-install failed");
+  }
+  return res.json();
 }

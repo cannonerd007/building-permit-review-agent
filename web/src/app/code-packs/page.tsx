@@ -25,6 +25,7 @@ import {
   fetchCodePackDetailApi,
   fetchCodePacksListApi,
   fetchSampleOrdinanceApi,
+  hotInstallCompiledCodePackApi,
   runOrdinanceImpactApi,
   searchCodePackRagApi,
 } from "@/lib/api";
@@ -43,6 +44,8 @@ export default function CodePackStudioPage() {
   const [compMarkdown, setCompMarkdown] = useState("");
   const [compiledBundle, setCompiledBundle] = useState<CompiledCodePackBundle | null>(null);
   const [compiling, setCompiling] = useState(false);
+  const [hotInstallNotice, setHotInstallNotice] = useState<string | null>(null);
+  const [ackDefaultedParams, setAckDefaultedParams] = useState(false);
 
   // Hybrid RAG Playground state
   const [ragQuery, setRagQuery] = useState<string>("rear yard setback public alley 0 feet");
@@ -74,6 +77,8 @@ export default function CodePackStudioPage() {
     e.preventDefault();
     setCompiling(true);
     setError(null);
+    setHotInstallNotice(null);
+    setAckDefaultedParams(false);
     try {
       const res = await compileOrdinanceApi({
         jurisdiction_slug: compSlug,
@@ -84,6 +89,33 @@ export default function CodePackStudioPage() {
       setCompiledBundle(res);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Ordinance compilation failed");
+    } finally {
+      setCompiling(false);
+    }
+  }
+
+  async function handleHotInstallLive() {
+    setCompiling(true);
+    setError(null);
+    try {
+      const res = await hotInstallCompiledCodePackApi(
+        {
+          jurisdiction_slug: compSlug,
+          jurisdiction_name: compCityName,
+          permit_type_name: compPermitName,
+          ordinance_markdown: compMarkdown,
+        },
+        false,
+        ackDefaultedParams
+      );
+      setCompiledBundle(res.bundle);
+      setHotInstallNotice(
+        `Hot-installed '${res.pack_id}' live into FastAPI runtime (${res.registered_code_packs.length} active packs) with zero restart!`
+      );
+      const updatedPacks = await fetchCodePacksListApi();
+      setPacks(updatedPacks);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Hot-install failed");
     } finally {
       setCompiling(false);
     }
@@ -641,23 +673,39 @@ export default function CodePackStudioPage() {
                   </span>
                 </button>
                 {compiledBundle && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      downloadCompiledCodePackZipApi({
-                        jurisdiction_slug: compSlug,
-                        jurisdiction_name: compCityName,
-                        permit_type_name: compPermitName,
-                        ordinance_markdown: compMarkdown,
-                      })
-                    }
-                    className="px-3.5 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5"
-                  >
-                    <Download className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Download .ZIP</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleHotInstallLive}
+                      disabled={compiling}
+                      className="px-3.5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>Hot-Install Live</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadCompiledCodePackZipApi({
+                          jurisdiction_slug: compSlug,
+                          jurisdiction_name: compCityName,
+                          permit_type_name: compPermitName,
+                          ordinance_markdown: compMarkdown,
+                        })
+                      }
+                      className="px-3.5 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5"
+                    >
+                      <Download className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Download .ZIP</span>
+                    </button>
+                  </>
                 )}
               </div>
+              {hotInstallNotice && (
+                <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold">
+                  {hotInstallNotice}
+                </div>
+              )}
             </form>
 
             <div className="lg:col-span-6 bg-white rounded-xl border border-slate-200 p-5 shadow-2xs space-y-4">
@@ -681,6 +729,25 @@ export default function CodePackStudioPage() {
                       rules passed)
                     </div>
                   </div>
+
+                  {compiledBundle.requires_human_review && (
+                    <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-xs space-y-2">
+                      <div className="font-bold text-amber-950">
+                        Supervisor Review Required — Defaulted Thresholds:{" "}
+                        <code>{(compiledBundle.defaulted_parameters || []).join(", ")}</code>
+                      </div>
+                      <label className="flex items-center gap-2 text-[11px] text-amber-900 font-semibold cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={ackDefaultedParams}
+                          onChange={(e) => setAckDefaultedParams(e.target.checked)}
+                        />
+                        <span>
+                          I have verified these defaulted thresholds and authorize hot-install
+                        </span>
+                      </label>
+                    </div>
+                  )}
 
                   <div>
                     <div className="text-xs font-bold text-slate-800 mb-1">
