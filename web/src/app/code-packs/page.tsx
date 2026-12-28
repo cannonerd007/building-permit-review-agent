@@ -10,15 +10,21 @@ import {
   Scale,
   TrendingUp,
   FileCode2,
+  Cpu,
+  Download,
 } from "lucide-react";
 import { GovernanceBanner } from "@/components/GovernanceBanner";
 import {
   CodePackDetailResponse,
   CodePackManifestItem,
+  CompiledCodePackBundle,
   OrdinanceImpactReport,
   RagSearchHit,
+  compileOrdinanceApi,
+  downloadCompiledCodePackZipApi,
   fetchCodePackDetailApi,
   fetchCodePacksListApi,
+  fetchSampleOrdinanceApi,
   runOrdinanceImpactApi,
   searchCodePackRagApi,
 } from "@/lib/api";
@@ -27,8 +33,16 @@ export default function CodePackStudioPage() {
   const [packs, setPacks] = useState<CodePackManifestItem[]>([]);
   const [selectedPackId, setSelectedPackId] = useState<string>("seattle_wa_dadu_2026");
   const [detail, setDetail] = useState<CodePackDetailResponse | null>(null);
-  const [activeTab, setActiveTab] = useState<"IMPACT" | "RULES" | "RAG">("IMPACT");
+  const [activeTab, setActiveTab] = useState<"IMPACT" | "RULES" | "RAG" | "COMPILER">("IMPACT");
   const [error, setError] = useState<string | null>(null);
+
+  // Ordinance-to-Code-Pack Compiler state (v4.0)
+  const [compSlug, setCompSlug] = useState("portland_or");
+  const [compCityName, setCompCityName] = useState("City of Portland, OR");
+  const [compPermitName, setCompPermitName] = useState("Detached ADU (PCC Title 33.205 & RIP2)");
+  const [compMarkdown, setCompMarkdown] = useState("");
+  const [compiledBundle, setCompiledBundle] = useState<CompiledCodePackBundle | null>(null);
+  const [compiling, setCompiling] = useState(false);
 
   // Hybrid RAG Playground state
   const [ragQuery, setRagQuery] = useState<string>("rear yard setback public alley 0 feet");
@@ -46,7 +60,34 @@ export default function CodePackStudioPage() {
     fetchCodePacksListApi()
       .then((items) => setPacks(items))
       .catch((err) => setError(err instanceof Error ? err.message : "Failed to load code packs"));
+    fetchSampleOrdinanceApi()
+      .then((sample) => {
+        setCompSlug(sample.jurisdiction_slug);
+        setCompCityName(sample.jurisdiction_name);
+        setCompPermitName(sample.permit_type_name);
+        setCompMarkdown(sample.ordinance_markdown);
+      })
+      .catch(() => null);
   }, []);
+
+  async function handleCompileOrdinance(e: React.FormEvent) {
+    e.preventDefault();
+    setCompiling(true);
+    setError(null);
+    try {
+      const res = await compileOrdinanceApi({
+        jurisdiction_slug: compSlug,
+        jurisdiction_name: compCityName,
+        permit_type_name: compPermitName,
+        ordinance_markdown: compMarkdown,
+      });
+      setCompiledBundle(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Ordinance compilation failed");
+    } finally {
+      setCompiling(false);
+    }
+  }
 
   const loadPackDetail = useCallback(async (packId: string) => {
     setError(null);
@@ -191,6 +232,17 @@ export default function CodePackStudioPage() {
             >
               <Search className="w-3.5 h-3.5" />
               <span>Hybrid RAG Inspector</span>
+            </button>
+            <button
+              onClick={() => setActiveTab("COMPILER")}
+              className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 border ${
+                activeTab === "COMPILER"
+                  ? "bg-violet-500 text-white border-violet-400"
+                  : "bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700"
+              }`}
+            >
+              <Cpu className="w-3.5 h-3.5" />
+              <span>Ordinance Compiler (New City)</span>
             </button>
           </div>
         </div>
@@ -514,6 +566,154 @@ export default function CodePackStudioPage() {
                   <p className="text-xs text-slate-700 leading-relaxed">{h.body}</p>
                 </div>
               ))}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 4: ORDINANCE-TO-CODE-PACK COMPILER (v4.0) */}
+        {activeTab === "COMPILER" && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <form
+              onSubmit={handleCompileOrdinance}
+              className="lg:col-span-6 bg-white rounded-xl border border-slate-200 p-5 shadow-2xs space-y-3.5"
+            >
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">
+                  Compile Raw Municipal Ordinance &rarr; Grounded Code Pack
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Paste any US city&apos;s ADU zoning code (pre-loaded with Portland, OR Title
+                  33.205) to extract deterministic rule thresholds, enforce 100% legal section
+                  citation grounding, run a 17-rule smoke test, and export a ready-to-install{" "}
+                  <code>.zip</code> Code Pack.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    Jurisdiction Slug
+                  </label>
+                  <input
+                    type="text"
+                    value={compSlug}
+                    onChange={(e) => setCompSlug(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-mono text-slate-900"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    City / Jurisdiction Name
+                  </label>
+                  <input
+                    type="text"
+                    value={compCityName}
+                    onChange={(e) => setCompCityName(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Raw Municipal Ordinance Text / Markdown
+                </label>
+                <textarea
+                  rows={14}
+                  value={compMarkdown}
+                  onChange={(e) => setCompMarkdown(e.target.value)}
+                  className="w-full font-mono text-xs p-3 rounded-lg border border-slate-300 bg-slate-950 text-slate-100"
+                  required
+                />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="submit"
+                  disabled={compiling}
+                  className="flex-1 py-2.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                >
+                  <Cpu className="w-3.5 h-3.5" />
+                  <span>
+                    {compiling ? "Compiling & Grounding Citations..." : "Compile & Smoke-Test Code Pack"}
+                  </span>
+                </button>
+                {compiledBundle && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadCompiledCodePackZipApi({
+                        jurisdiction_slug: compSlug,
+                        jurisdiction_name: compCityName,
+                        permit_type_name: compPermitName,
+                        ordinance_markdown: compMarkdown,
+                      })
+                    }
+                    className="px-3.5 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5"
+                  >
+                    <Download className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Download .ZIP</span>
+                  </button>
+                )}
+              </div>
+            </form>
+
+            <div className="lg:col-span-6 bg-white rounded-xl border border-slate-200 p-5 shadow-2xs space-y-4">
+              <h2 className="text-sm font-bold text-slate-900">
+                Compiled Code Pack Verification &amp; Extracted Parameters
+              </h2>
+              {!compiledBundle ? (
+                <div className="text-xs text-slate-500 py-14 text-center">
+                  Click &ldquo;Compile &amp; Smoke-Test Code Pack&rdquo; on the left to generate and
+                  validate a new jurisdiction Code Pack.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs space-y-1">
+                    <div className="font-bold text-emerald-900">
+                      Compiled {compiledBundle.pack_id} — 100% Citation Grounding Verified
+                    </div>
+                    <div className="text-[11px] text-emerald-800">
+                      Automated Smoke Test: <b>{compiledBundle.smoke_test_disposition}</b> (
+                      {compiledBundle.smoke_test_pass_count}/{compiledBundle.smoke_test_total_rules}{" "}
+                      rules passed)
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="text-xs font-bold text-slate-800 mb-1">
+                      Extracted Dimensional Thresholds
+                    </div>
+                    <pre className="text-[11px] bg-slate-900 text-emerald-300 p-3 rounded-xl overflow-x-auto">
+                      {JSON.stringify(compiledBundle.extracted_parameters_summary, null, 2)}
+                    </pre>
+                  </div>
+
+                  <div>
+                    <div className="text-xs font-bold text-slate-800 mb-1">
+                      Generated Grounded Rule Cards ({compiledBundle.rules.length})
+                    </div>
+                    <div className="space-y-1.5 max-h-[300px] overflow-y-auto pr-1">
+                      {compiledBundle.rules.map((r) => (
+                        <div
+                          key={r.rule_id}
+                          className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between text-xs"
+                        >
+                          <div>
+                            <span className="font-mono font-bold text-slate-900">{r.rule_id}</span>
+                            <span className="text-slate-600 ml-2">{r.title}</span>
+                          </div>
+                          <span className="font-mono text-[11px] text-sky-800 bg-sky-50 px-2 py-0.5 rounded border border-sky-200">
+                            {r.section_id}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}

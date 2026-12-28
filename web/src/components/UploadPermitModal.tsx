@@ -3,9 +3,11 @@
 import React, { useState } from "react";
 import { Upload, X, FileText, MapPin, Search, CheckCircle2 } from "lucide-react";
 import {
+  BatchTriageReport,
   GISParcelRecord,
   searchSeattleGisParcelsApi,
   uploadApplicationApi,
+  uploadBatchZipApi,
 } from "@/lib/api";
 
 const SAMPLE_FORM_TEMPLATE = JSON.stringify(
@@ -54,7 +56,7 @@ interface Props {
 }
 
 export function UploadPermitModal({ open, onClose, onUploaded }: Props) {
-  const [mode, setMode] = useState<"PDF_GIS" | "PDF_JSON">("PDF_GIS");
+  const [mode, setMode] = useState<"PDF_GIS" | "PDF_JSON" | "BATCH_ZIP">("PDF_GIS");
   const [codePackId, setCodePackId] = useState<
     | "seattle_wa_dadu_2026"
     | "seattle_wa_deck_2026"
@@ -64,6 +66,8 @@ export function UploadPermitModal({ open, onClose, onUploaded }: Props) {
   const permitType =
     codePackId === "seattle_wa_deck_2026" ? "residential_deck" : "detached_adu";
   const [pdfFile, setPdfFile] = useState<File | null>(null);
+  const [zipFile, setZipFile] = useState<File | null>(null);
+  const [batchReport, setBatchReport] = useState<BatchTriageReport | null>(null);
 
   // PDF + Live Seattle GIS mode state
   const [gisQuery, setGisQuery] = useState<string>("3531 Bagley Ave N");
@@ -101,6 +105,28 @@ export function UploadPermitModal({ open, onClose, onUploaded }: Props) {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (mode === "BATCH_ZIP") {
+      if (!zipFile) {
+        setError("Please select a .zip archive containing architectural PDF plan sets.");
+        return;
+      }
+      setSubmitting(true);
+      setError(null);
+      try {
+        const rep = await uploadBatchZipApi(zipFile, codePackId, customAppId || undefined);
+        setBatchReport(rep);
+        const firstProcessed = rep.items.find((i) => i.status === "PROCESSED");
+        if (firstProcessed) {
+          onUploaded(firstProcessed.application_id);
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Batch ZIP upload failed");
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
     if (!pdfFile) {
       setError("Please select an architectural PDF plan set.");
       return;
@@ -174,6 +200,17 @@ export function UploadPermitModal({ open, onClose, onUploaded }: Props) {
             }`}
           >
             PDF + Custom Intake Form JSON
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode("BATCH_ZIP")}
+            className={`px-3 py-2 text-xs font-bold rounded-t-lg border-b-2 ${
+              mode === "BATCH_ZIP"
+                ? "border-violet-600 text-slate-900 bg-white"
+                : "border-transparent text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            Batch .ZIP Intake (Bulk Queue)
           </button>
         </div>
 
@@ -249,29 +286,68 @@ export function UploadPermitModal({ open, onClose, onUploaded }: Props) {
             </div>
           </div>
 
-          {/* Step 1: PDF Upload */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              1. Architectural Plan Set PDF (Real ADUniverse PDF or multi-sheet Site/Floor/Elevations)
-            </label>
-            <label className="flex items-center justify-center gap-2 border-2 border-dashed border-slate-300 hover:border-slate-500 rounded-lg p-3.5 cursor-pointer bg-slate-50 transition">
-              <FileText className="w-5 h-5 text-slate-500" />
-              <span className="text-xs text-slate-700 font-medium">
-                {pdfFile
-                  ? `${pdfFile.name} (${(pdfFile.size / 1024).toFixed(1)} KB)`
-                  : "Click to choose architectural PDF plan set"}
-              </span>
-              <input
-                type="file"
-                accept="application/pdf"
-                className="hidden"
-                onChange={(e) => setPdfFile(e.target.files?.[0] || null)}
-              />
-            </label>
-          </div>
+          {/* Step 1: PDF or Batch ZIP Upload */}
+          {mode === "BATCH_ZIP" ? (
+            <div className="space-y-3">
+              <label className="block text-xs font-semibold text-slate-700">
+                1. Multi-Permit `.zip` Archive (Up to 25 PDF Plan Sets + Optional JSON Forms)
+              </label>
+              <label className="flex items-center justify-center gap-2 border-2 border-dashed border-violet-300 hover:border-violet-500 rounded-lg p-4 cursor-pointer bg-violet-50/40 transition">
+                <FileText className="w-5 h-5 text-violet-600" />
+                <span className="text-xs text-slate-800 font-medium">
+                  {zipFile
+                    ? `${zipFile.name} (${(zipFile.size / 1024).toFixed(1)} KB)`
+                    : "Click to choose multi-permit .zip archive"}
+                </span>
+                <input
+                  type="file"
+                  accept=".zip,application/zip"
+                  className="hidden"
+                  onChange={(e) => {
+                    setBatchReport(null);
+                    setZipFile(e.target.files?.[0] || null);
+                  }}
+                />
+              </label>
+              {batchReport && (
+                <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs space-y-1.5">
+                  <div className="font-bold text-emerald-900">
+                    Batch {batchReport.batch_id}: Processed {batchReport.processed_count}/
+                    {batchReport.total_pdfs_found} PDFs in {batchReport.total_latency_seconds}s (
+                    {batchReport.estimated_examiner_hours_saved}h saved)
+                  </div>
+                  <div className="text-[11px] text-emerald-800">
+                    Ready: {batchReport.ready_for_verification_count} • Corrections:{" "}
+                    {batchReport.corrections_required_count} • Escalated:{" "}
+                    {batchReport.needs_human_judgment_count}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                1. Architectural Plan Set PDF (Real ADUniverse PDF or multi-sheet Site/Floor/Elevations)
+              </label>
+              <label className="flex items-center justify-center gap-2 border-2 border-dashed border-slate-300 hover:border-slate-500 rounded-lg p-3.5 cursor-pointer bg-slate-50 transition">
+                <FileText className="w-5 h-5 text-slate-500" />
+                <span className="text-xs text-slate-700 font-medium">
+                  {pdfFile
+                    ? `${pdfFile.name} (${(pdfFile.size / 1024).toFixed(1)} KB)`
+                    : "Click to choose architectural PDF plan set"}
+                </span>
+                <input
+                  type="file"
+                  accept="application/pdf"
+                  className="hidden"
+                  onChange={(e) => setPdfFile(e.target.files?.[0] || null)}
+                />
+              </label>
+            </div>
+          )}
 
           {/* Step 2A: Live Seattle GIS Address / PIN Lookup */}
-          {mode === "PDF_GIS" ? (
+          {mode === "BATCH_ZIP" ? null : mode === "PDF_GIS" ? (
             <div className="space-y-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">

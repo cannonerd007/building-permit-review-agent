@@ -248,6 +248,7 @@ export default function ApplicationReviewWorkspacePage() {
   const unresolvedEscalations = detail.counts.ESCALATE || 0;
   const exportBase = `${API_BASE}/api/applications/${encodeURIComponent(appId)}/export`;
   const erpExportBase = `${API_BASE}/api/applications/${encodeURIComponent(appId)}/erp-export`;
+  const redlinePdfUrl = `${API_BASE}/api/applications/${encodeURIComponent(appId)}/redline-pdf?download=true`;
 
   return (
     <div className="h-screen flex flex-col overflow-hidden bg-slate-100">
@@ -291,6 +292,14 @@ export default function ApplicationReviewWorkspacePage() {
           </button>
 
           {/* Export quick links */}
+          <a
+            href={redlinePdfUrl}
+            className="px-2.5 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/35 text-xs font-bold flex items-center gap-1 text-rose-200 border border-rose-500/40"
+            title="Download Bluebeam-style Visual Redlined Architectural Plan Set PDF with clickable callout annotations"
+          >
+            <FileDown className="w-3.5 h-3.5 text-rose-400" />
+            <span>Redline Plans PDF</span>
+          </a>
           <a
             href={`${exportBase}?format=pdf`}
             className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium flex items-center gap-1 text-slate-200 border border-slate-700"

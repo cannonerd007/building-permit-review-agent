@@ -909,3 +909,123 @@ export async function fetchAuditLedgerVerificationApi(): Promise<AuditLedgerVeri
 export function getApplicationsCsvExportUrl(): string {
   return `${API_BASE}/api/applications/export-csv`;
 }
+
+// ---------------------------------------------------------------------------
+// Phase 11 (v4.0) — Redline Plan PDFs, Batch ZIP Intake & Ordinance Compiler
+// ---------------------------------------------------------------------------
+
+export function getRedlinePdfExportUrl(appId: string): string {
+  return `${API_BASE}/api/applications/${encodeURIComponent(appId)}/redline-pdf?download=true`;
+}
+
+export interface BatchTriageReport {
+  batch_id: string;
+  code_pack_id: string;
+  jurisdiction_name: string;
+  permit_type_name: string;
+  total_pdfs_found: number;
+  processed_count: number;
+  error_count: number;
+  ready_for_verification_count: number;
+  corrections_required_count: number;
+  needs_human_judgment_count: number;
+  total_latency_seconds: number;
+  estimated_examiner_hours_saved: number;
+  items: Array<{
+    source_entry: string;
+    application_id: string;
+    status: string;
+    overall_disposition: string | null;
+    fail_count: number;
+    escalate_count: number;
+    missing_count: number;
+    pass_count: number;
+    latency_seconds: number;
+    error_message: string | null;
+  }>;
+}
+
+export interface OrdinanceCompilePayload {
+  jurisdiction_slug: string;
+  jurisdiction_name: string;
+  permit_type_name: string;
+  ordinance_markdown: string;
+}
+
+export interface CompiledCodePackBundle {
+  pack_id: string;
+  manifest: CodePackManifestItem;
+  rules: CodePackDetailResponse["rules"];
+  normalized_corpus_markdown: string;
+  extracted_parameters_summary: Record<string, unknown>;
+  smoke_test_disposition: string;
+  smoke_test_pass_count: number;
+  smoke_test_total_rules: number;
+  grounding_verified: boolean;
+}
+
+export async function uploadBatchZipApi(
+  zipFile: File,
+  codePackId: string,
+  batchPrefix?: string
+): Promise<BatchTriageReport> {
+  const fd = new FormData();
+  fd.append("batch_zip", zipFile);
+  fd.append("code_pack_id", codePackId);
+  if (batchPrefix && batchPrefix.trim()) {
+    fd.append("batch_prefix", batchPrefix.trim());
+  }
+  const res = await fetch(`${API_BASE}/api/applications/batch-upload`, {
+    method: "POST",
+    body: fd,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Batch ZIP upload failed" }));
+    throw new Error(err.detail || "Batch ZIP upload failed");
+  }
+  const body = await res.json();
+  return body.report;
+}
+
+export async function fetchSampleOrdinanceApi(): Promise<OrdinanceCompilePayload> {
+  const res = await fetch(`${API_BASE}/api/compiler/sample`, { cache: "no-store" });
+  if (!res.ok) throw new Error("Failed to fetch sample ordinance");
+  return res.json();
+}
+
+export async function compileOrdinanceApi(
+  payload: OrdinanceCompilePayload
+): Promise<CompiledCodePackBundle> {
+  const res = await fetch(`${API_BASE}/api/compiler/compile?format=json`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Ordinance compilation failed" }));
+    throw new Error(err.detail || "Ordinance compilation failed");
+  }
+  return res.json();
+}
+
+export async function downloadCompiledCodePackZipApi(
+  payload: OrdinanceCompilePayload
+): Promise<void> {
+  const res = await fetch(`${API_BASE}/api/compiler/compile?format=zip`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    throw new Error("Failed to download compiled Code Pack ZIP");
+  }
+  const blob = await res.blob();
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${payload.jurisdiction_slug}_adu_2026.zip`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(url);
+}
