@@ -48,9 +48,10 @@ uv run permit-diff \
   --cycle1-dir benchmarks/seattle_wa_dadu_v1/cases/CASE-009 \
   --cycle2-dir benchmarks/seattle_wa_dadu_v1/cases/CASE-001
 
-# 8. Batch-triage a folder or .zip archive of permit packages & compile a new city ordinance
+# 8. Batch-triage a folder or .zip archive, compile a new city ordinance & run the 4-pack National Benchmark
 uv run permit-batch --input /path/to/monday_batch.zip --code-pack-id seattle_wa_dadu_2026
 uv run permit-compile-pack --out-root /tmp/compiled_packs
+uv run permit-eval-national --strict-exit
 
 # 9. Run unit, pipeline, API, calibration & dataset integrity tests
 uv run pytest -v
@@ -123,3 +124,4 @@ docker compose up --build
 - [x] Phase 10 (v3.5): **3-State National Expansion (WA / CA / TX), Municipal RBAC & Cryptographic SHA-256 Audit Ledger** — **City of Austin, TX Detached ADU Code Pack (`austin_tx_adu_2026` / LDC § 25-2-774 & HOME Initiative)**, **Role-Based Access Control (`src/permit_agent/auth/rbac.py`)**, **Supervisor CSV Queue Register Export (`/api/applications/export-csv`)**, and **Rolling SHA-256 Cryptographic Audit Ledger Verification (`/api/audit/verify`)**
 - [x] Phase 11 (v4.0): **Ordinance-to-Code-Pack Compiler, Bluebeam-Style Visual Redline Plan PDFs & Multi-Permit `.zip` Batch Triage** — **`OrdinanceCodePackCompiler` (`permit-compile-pack` & `/code-packs` Studio Tab)** compiling raw municipal zoning text (e.g., Portland, OR Title 33.205) into 100%-citation-grounded `.zip` Code Packs, **Visual Redlined Architectural Plan Set PDF Exporter (`/api/applications/{id}/redline-pdf`)** with clickable Bluebeam/Acrobat popup annotations, and **Zip-Slip-Hardened `.zip` Batch Triage Processor (`permit-batch` & `/api/applications/batch-upload`)**
 - [x] Phase 12 (v4.5): **Native AutoCAD `.dxf` CAD Geometry Ingestion & Zero-Restart Code Pack Hot-Install** — pure-Python **AutoCAD `.dxf` Computational Geometry Parser (`src/permit_agent/cad/dxf_parser.py`)** computing exact Shoelace polygon areas, lot-line setbacks, and polygon-to-polygon building separation with 3-sheet vector PDF rendering (`POST /api/applications/upload-dxf`), plus **Live Runtime Code Pack Hot-Install (`POST /api/compiler/install`)** deploying newly compiled US cities into FastAPI with zero restart
+- [x] Phase 13 (v5.0): **National 4-Pack Multi-State Benchmark Gate, Public Applicant Permit Tracker & CAD Encroachment Geometry** — 20-case **National Multi-State Evaluation Harness (`permit-eval-national` & `/api/benchmarks/national`)** across WA, CA, and TX (`100%` Recall/Precision/Citations across `320` findings, enforced in GitHub Actions CI), privacy-sanitized **Public Applicant Permit Status & Correction Tracker (`/track` & `GET /api/public/track/{id}`)**, and ray-casting **CAD Property-Line Encroachment & Structure Overlap Detection**
