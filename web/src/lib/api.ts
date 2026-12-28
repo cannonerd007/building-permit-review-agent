@@ -1101,3 +1101,87 @@ export async function hotInstallCompiledCodePackApi(
   }
   return res.json();
 }
+
+// ---------------------------------------------------------------------------
+// Phase 13 (v5.0) — National Multi-State Benchmark & Public Permit Tracker
+// ---------------------------------------------------------------------------
+
+export interface NationalBenchmarkScorecard {
+  total_cases: number;
+  code_packs_evaluated: number;
+  overall_disposition_accuracy_pct: number;
+  violation_recall_pct: number;
+  violation_precision_pct: number;
+  escalation_calibration_pct: number;
+  citation_accuracy_pct: number;
+  total_findings_checked: number;
+  latency_ms: number;
+  passes_prd_exit_gate: boolean;
+  per_pack: Array<{
+    code_pack_id: string;
+    jurisdiction_name: string;
+    permit_type_name: string;
+    cases_count: number;
+    disposition_exact_matches: number;
+    violation_recall_pct: number;
+    violation_precision_pct: number;
+    escalation_calibration_pct: number;
+    citation_accuracy_pct: number;
+  }>;
+}
+
+export interface PublicPermitTracker {
+  application_id: string;
+  jurisdiction: string;
+  permit_type: string;
+  site_address: string;
+  zoning_district: string;
+  applicant_initials: string;
+  code_pack_version: string;
+  overall_disposition: OverallDisposition;
+  is_official_determination: boolean;
+  signed_off_at: string | null;
+  status_banner: string;
+  counts: {
+    PASS: number;
+    ACTION_REQUIRED: number;
+    PENDING_SPECIALIST_REVIEW: number;
+  };
+  milestones: Array<{
+    stage: string;
+    state: "COMPLETED" | "IN_PROGRESS" | "PENDING";
+    detail: string;
+  }>;
+  actionable_corrections: Array<{
+    rule_id: string;
+    category: string;
+    status: string;
+    section_id: string;
+    code_title: string;
+    summary: string;
+    recommended_action: string;
+    sheet_page: number | null;
+  }>;
+  applicant_letter_markdown: string;
+  updated_at: string;
+}
+
+export async function fetchNationalBenchmarkApi(): Promise<NationalBenchmarkScorecard> {
+  const res = await fetch(`${API_BASE}/api/benchmarks/national`, { cache: "no-store" });
+  if (!res.ok) throw new Error("Failed to fetch national benchmark scorecard");
+  return res.json();
+}
+
+export async function fetchPublicPermitTrackerApi(
+  applicationId: string
+): Promise<PublicPermitTracker> {
+  const res = await fetch(
+    `${API_BASE}/api/public/track/${encodeURIComponent(applicationId.trim())}`,
+    { cache: "no-store" }
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Permit application not found" }));
+    throw new Error(err.detail || "Permit application not found");
+  }
+  return res.json();
+}

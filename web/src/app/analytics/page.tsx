@@ -11,17 +11,26 @@ import {
   ShieldCheck,
   AlertTriangle,
 } from "lucide-react";
-import { fetchAnalytics, PortfolioAnalytics } from "@/lib/api";
+import {
+  fetchAnalytics,
+  fetchNationalBenchmarkApi,
+  NationalBenchmarkScorecard,
+  PortfolioAnalytics,
+} from "@/lib/api";
 import { GovernanceBanner } from "@/components/GovernanceBanner";
 
 export default function AnalyticsDashboardPage() {
   const [data, setData] = useState<PortfolioAnalytics | null>(null);
+  const [national, setNational] = useState<NationalBenchmarkScorecard | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     fetchAnalytics()
       .then(setData)
       .catch((e) => setError(e instanceof Error ? e.message : "Failed to load analytics"));
+    fetchNationalBenchmarkApi()
+      .then(setNational)
+      .catch(() => null);
   }, []);
 
   const maxBottleneck =
@@ -275,6 +284,47 @@ export default function AnalyticsDashboardPage() {
                 </div>
               </div>
             </div>
+
+            {national && (
+              <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-2xs space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-900">
+                      National 4-Pack Multi-State Benchmark Scorecard ({national.total_cases} Cases •{" "}
+                      {national.total_findings_checked} Grounded Findings in {national.latency_ms} ms)
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Automated CI regression gate across Washington, California, and Texas Code Packs
+                    </p>
+                  </div>
+                  <span
+                    className={`px-3 py-1 rounded-full text-xs font-bold ${
+                      national.passes_prd_exit_gate
+                        ? "bg-emerald-100 text-emerald-800"
+                        : "bg-rose-100 text-rose-800"
+                    }`}
+                  >
+                    {national.passes_prd_exit_gate ? "NATIONAL EXIT GATE: PASS" : "EXIT GATE: FAIL"}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {national.per_pack.map((p) => (
+                    <div
+                      key={p.code_pack_id}
+                      className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1"
+                    >
+                      <div className="text-xs font-bold text-slate-900">{p.jurisdiction_name}</div>
+                      <div className="text-[11px] text-slate-600 truncate">{p.permit_type_name}</div>
+                      <div className="pt-1 text-[11px] font-mono text-emerald-700 font-bold">
+                        Recall {p.violation_recall_pct}% • Prec {p.violation_precision_pct}% • Cit{" "}
+                        {p.citation_accuracy_pct}%
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </>
         )}
       </main>

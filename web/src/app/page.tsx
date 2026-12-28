@@ -144,6 +144,13 @@ export default function ReviewerDashboardQueuePage() {
               <span>Applicant Pre-Check &amp; Simulator</span>
             </Link>
             <Link
+              href="/track"
+              className="px-3 py-2 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-xs font-bold flex items-center gap-1.5 text-sky-300 border border-sky-400/30"
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span>Public Permit Tracker</span>
+            </Link>
+            <Link
               href="/cityhall"
               className="px-3 py-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-xs font-bold flex items-center gap-1.5 text-emerald-300 border border-emerald-500/30"
             >
