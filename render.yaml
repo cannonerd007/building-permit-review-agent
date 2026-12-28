@@ -1,0 +1,25 @@
+# Zero-Cost (₹0 / $0) One-Click Render Docker Blueprint for FastAPI Backend
+services:
+  - type: web
+    name: building-permit-review-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile.api
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: PERMIT_API_HOST
+        value: "0.0.0.0"
+      - key: PERMIT_JWT_SECRET
+        generateValue: true
+      - key: PERMIT_STAFF_API_KEY
+        generateValue: true
+      - key: PERMIT_ENFORCE_RBAC
+        value: "false"
+      - key: PERMIT_AUTH_RATE_LIMIT_PER_MIN
+        value: "20"
+      - key: PERMIT_UPLOAD_RATE_LIMIT_PER_MIN
+        value: "60"
+      - key: PERMIT_CORS_ORIGINS
+        value: "http://localhost:3000"
+      - key: GEMINI_API_KEY
+        sync: false

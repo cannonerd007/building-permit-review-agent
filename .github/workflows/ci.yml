@@ -35,7 +35,7 @@ jobs:
           print('PRD v1.0 Benchmark Gate Verified:', sc['exit_criteria_checks'])
           "
 
-      - name: Run 20-case National 4-Pack Multi-State Benchmark Gate (WA / CA / TX)
+      - name: Run 25-case 5-Pack Multi-Jurisdiction Benchmark Gate (WA / CA / TX / India NBC)
         run: uv run permit-eval-national --strict-exit
 
   frontend-nextjs-build:
