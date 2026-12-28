@@ -45,7 +45,13 @@ def require_municipal_role(*allowed: MunicipalRole) -> Callable[..., MunicipalRo
         )
         expected_key = os.environ.get("PERMIT_STAFF_API_KEY", "").strip()
 
-        if enforce and expected_key:
+        if enforce and not expected_key:
+            # Fail closed: a bare role header is self-asserted and must never grant access.
+            raise HTTPException(
+                status_code=503,
+                detail="PERMIT_ENFORCE_RBAC is enabled but PERMIT_STAFF_API_KEY is not configured.",
+            )
+        if enforce:
             provided = (x_permit_api_key or "").strip()
             if not provided or not hmac.compare_digest(provided, expected_key):
                 raise HTTPException(

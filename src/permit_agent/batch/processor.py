@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from permit_agent.agent.orchestrator import PermitReviewOrchestrator
 from permit_agent.db.store import ReviewStore
 from permit_agent.schemas import ApplicationForm, OverallDisposition
+from permit_agent.security import resolve_child_dir, validate_application_id
 
 MAX_BATCH_PDF_FILES = 25
 MAX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024  # 100 MB safety ceiling
@@ -196,10 +197,19 @@ class BatchPermitProcessor:
                 )
 
         app_id = form.application_id if form else default_app_id
+        try:
+            validate_application_id(app_id)
+        except ValueError as exc:
+            return BatchTriageItemResult(
+                source_entry=source_entry,
+                application_id=default_app_id,
+                status="ERROR",
+                error_message=str(exc),
+            )
 
         try:
             if self.uploads_dir is not None:
-                dest_dir = self.uploads_dir / app_id
+                dest_dir = resolve_child_dir(self.uploads_dir, app_id)
                 dest_dir.mkdir(parents=True, exist_ok=True)
                 pdf_path = dest_dir / "plan_set.pdf"
                 pdf_path.write_bytes(pdf_bytes)

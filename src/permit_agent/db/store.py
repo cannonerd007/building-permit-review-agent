@@ -69,6 +69,19 @@ def _compute_disposition_and_counts(
     return disp, counts
 
 
+GENESIS_HASH = "0" * 64
+
+
+def _audit_row_hash(prev_hash: str, *fields: object) -> str:
+    """Canonical SHA-256 link: H(prev || event fields). Shared by SQL trigger, backfill & verifier."""
+    import hashlib
+
+    canonical = "|".join(
+        [str(prev_hash)] + ["" if f is None else str(f) for f in fields]
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 class ReviewStore:
     """Persistent store backing the FastAPI Human-in-the-Loop Reviewer API."""
 
@@ -82,6 +95,9 @@ class ReviewStore:
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA journal_mode=WAL;")
         conn.execute("PRAGMA foreign_keys=ON;")
+        # Required so the audit-chain trigger may call the registered SHA-256 function.
+        conn.execute("PRAGMA trusted_schema=ON;")
+        conn.create_function("audit_sha256", -1, _audit_row_hash, deterministic=True)
         return conn
 
     def _init_schema(self) -> None:
@@ -141,6 +157,44 @@ class ReviewStore:
                     SELECT RAISE(ABORT, 'audit_events table is immutable: DELETE prohibited');
                 END;
 
+                CREATE TABLE IF NOT EXISTS audit_chain (
+                    event_id INTEGER PRIMARY KEY,
+                    prev_hash TEXT NOT NULL,
+                    row_hash TEXT NOT NULL
+                );
+
+                CREATE TRIGGER IF NOT EXISTS audit_chain_append
+                AFTER INSERT ON audit_events
+                BEGIN
+                    INSERT INTO audit_chain (event_id, prev_hash, row_hash)
+                    SELECT
+                        NEW.event_id,
+                        p.h,
+                        audit_sha256(
+                            p.h, NEW.event_id, NEW.application_id, NEW.actor_type,
+                            NEW.actor_id, NEW.event_type, NEW.timestamp_utc,
+                            NEW.duration_ms, NEW.summary, NEW.details_json
+                        )
+                    FROM (
+                        SELECT COALESCE(
+                            (SELECT row_hash FROM audit_chain ORDER BY event_id DESC LIMIT 1),
+                            '0000000000000000000000000000000000000000000000000000000000000000'
+                        ) AS h
+                    ) AS p;
+                END;
+
+                CREATE TRIGGER IF NOT EXISTS prevent_chain_update
+                BEFORE UPDATE ON audit_chain
+                BEGIN
+                    SELECT RAISE(ABORT, 'audit_chain table is immutable: UPDATE prohibited');
+                END;
+
+                CREATE TRIGGER IF NOT EXISTS prevent_chain_delete
+                BEFORE DELETE ON audit_chain
+                BEGIN
+                    SELECT RAISE(ABORT, 'audit_chain table is immutable: DELETE prohibited');
+                END;
+
                 CREATE TABLE IF NOT EXISTS service_311_tickets (
                     request_id TEXT PRIMARY KEY,
                     output_json TEXT NOT NULL,
@@ -166,6 +220,32 @@ class ReviewStore:
                 );
                 """
             )
+            self._backfill_audit_chain(conn)
+
+    def _backfill_audit_chain(self, conn: sqlite3.Connection) -> None:
+        """Chain legacy events written before hashing existed (tail only: gaps are NOT healed)."""
+        head = conn.execute(
+            "SELECT event_id, row_hash FROM audit_chain ORDER BY event_id DESC LIMIT 1"
+        ).fetchone()
+        last_id = int(head["event_id"]) if head else 0
+        prev = str(head["row_hash"]) if head else GENESIS_HASH
+        rows = conn.execute(
+            "SELECT event_id, application_id, actor_type, actor_id, event_type, "
+            "timestamp_utc, duration_ms, summary, details_json FROM audit_events "
+            "WHERE event_id > ? ORDER BY event_id ASC",
+            (last_id,),
+        ).fetchall()
+        for r in rows:
+            h = _audit_row_hash(
+                prev, r["event_id"], r["application_id"], r["actor_type"], r["actor_id"],
+                r["event_type"], r["timestamp_utc"], r["duration_ms"], r["summary"],
+                r["details_json"],
+            )
+            conn.execute(
+                "INSERT INTO audit_chain (event_id, prev_hash, row_hash) VALUES (?, ?, ?)",
+                (r["event_id"], prev, h),
+            )
+            prev = h
 
     def count_applications(self) -> int:
         with self._connect() as conn:
@@ -1211,50 +1291,78 @@ class ReviewStore:
                 seeded_pra += 1
         return {"seeded_311": seeded_311, "seeded_pra": seeded_pra}
 
-    def verify_audit_ledger_integrity(self) -> dict[str, Any]:
-        """Compute rolling SHA-256 hash chain over `audit_events` & verify SQLite immutability triggers."""
-        import hashlib
+    def verify_audit_ledger_integrity(self, expected_head: str | None = None) -> dict[str, Any]:
+        """Verify the *stored* SHA-256 hash chain against the live `audit_events` rows.
 
+        Detects edited rows, deleted rows, and rows inserted without a chain link. An
+        attacker who can rewrite BOTH tables can still forge a self-consistent chain, so
+        operators should anchor `head_sha256` externally and pass it as `expected_head`.
+        """
         with self._connect() as conn:
             trig_rows = conn.execute(
-                "SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'audit_events'"
+                "SELECT name FROM sqlite_master WHERE type = 'trigger' "
+                "AND tbl_name IN ('audit_events', 'audit_chain')"
             ).fetchall()
             active_triggers = sorted(str(r["name"]) for r in trig_rows)
             events = conn.execute(
                 "SELECT event_id, application_id, actor_type, actor_id, event_type, "
-                "timestamp_utc, summary, details_json FROM audit_events ORDER BY event_id ASC"
+                "timestamp_utc, duration_ms, summary, details_json "
+                "FROM audit_events ORDER BY event_id ASC"
             ).fetchall()
+            chain = {
+                int(r["event_id"]): r
+                for r in conn.execute(
+                    "SELECT event_id, prev_hash, row_hash FROM audit_chain ORDER BY event_id ASC"
+                ).fetchall()
+            }
 
-        triggers_ok = (
-            "prevent_audit_update" in active_triggers
-            and "prevent_audit_delete" in active_triggers
-        )
-        prev_hash = "0" * 64
-        genesis_hash: str | None = None
-        contiguous_ids = True
-        expected_prev_id: int | None = None
+        required = {
+            "prevent_audit_update", "prevent_audit_delete",
+            "prevent_chain_update", "prevent_chain_delete", "audit_chain_append",
+        }
+        triggers_ok = required.issubset(set(active_triggers))
+
+        tampered: list[int] = []
+        unchained: list[int] = []
+        prev_hash = GENESIS_HASH
+        genesis: str | None = None
+        seen_ids: set[int] = set()
 
         for ev in events:
             eid = int(ev["event_id"])
-            if expected_prev_id is not None and eid <= expected_prev_id:
-                contiguous_ids = False
-            expected_prev_id = eid
-
-            canonical = (
-                f"{prev_hash}|{eid}|{ev['application_id']}|{ev['actor_type']}|"
-                f"{ev['actor_id']}|{ev['event_type']}|{ev['timestamp_utc']}|"
-                f"{ev['summary']}|{ev['details_json']}"
+            seen_ids.add(eid)
+            link = chain.get(eid)
+            if link is None:
+                unchained.append(eid)
+                continue
+            expected = _audit_row_hash(
+                prev_hash, eid, ev["application_id"], ev["actor_type"], ev["actor_id"],
+                ev["event_type"], ev["timestamp_utc"], ev["duration_ms"], ev["summary"],
+                ev["details_json"],
             )
-            prev_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-            if genesis_hash is None:
-                genesis_hash = prev_hash
+            if link["prev_hash"] != prev_hash or link["row_hash"] != expected:
+                tampered.append(eid)
+            # Continue from the STORED hash so one edit does not cascade false positives.
+            prev_hash = str(link["row_hash"])
+            if genesis is None:
+                genesis = prev_hash
+
+        deleted = sorted(set(chain.keys()) - seen_ids)
+        anchor_ok = expected_head is None or expected_head.strip().lower() == prev_hash
+        chain_intact = not tampered and not unchained and not deleted
 
         return {
-            "ledger_valid": bool(triggers_ok and contiguous_ids),
+            "ledger_valid": bool(triggers_ok and chain_intact and anchor_ok),
+            "chain_intact": chain_intact,
             "immutability_triggers_active": triggers_ok,
             "active_triggers": active_triggers,
             "total_audit_events": len(events),
-            "genesis_sha256": genesis_hash or ("0" * 64),
+            "tampered_event_ids": tampered,
+            "deleted_event_ids": deleted,
+            "unchained_event_ids": unchained,
+            "anchor_checked": expected_head is not None,
+            "anchor_match": anchor_ok,
+            "genesis_sha256": genesis or GENESIS_HASH,
             "head_sha256": prev_hash,
             "verified_at_utc": _utc_now(),
         }
@@ -1263,6 +1371,8 @@ class ReviewStore:
         """Export the full municipal permit triage queue as an RFC-4180 CSV register."""
         import csv
         import io
+
+        from permit_agent.security import csv_safe
 
         with self._connect() as conn:
             rows = conn.execute(
@@ -1295,7 +1405,7 @@ class ReviewStore:
         for r in rows:
             ro = json.loads(r["review_output_json"])
             writer.writerow(
-                [
+                [csv_safe(c) for c in [
                     r["application_id"],
                     ro.get("jurisdiction", "seattle_wa"),
                     ro.get("permit_type", "detached_adu"),
@@ -1313,6 +1423,6 @@ class ReviewStore:
                     r["signed_off_at"] or "",
                     r["code_pack_version"],
                     r["updated_at"],
-                ]
+                ]]
             )
         return buf.getvalue()
