@@ -9,12 +9,19 @@ abort triggers.
 from __future__ import annotations
 
 import json
+import secrets
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from permit_agent.agent.orchestrator import AgentRunArtifact, PermitReviewOrchestrator
+from permit_agent.auth.jwt_auth import (
+    AuthenticatedUser,
+    hash_password,
+    validate_email_and_password,
+    verify_password,
+)
 from permit_agent.cityhall.public_records import (
     PublicRecordsCopilot,
     PublicRecordsOutput,
@@ -27,6 +34,7 @@ from permit_agent.cityhall.triage_311 import (
 )
 from permit_agent.diff.resubmission import ResubmissionDiffReport, compare_review_cycles
 from permit_agent.letter.generator import (
+    _resolve_letterhead,
     generate_correction_letter,
     generate_examiner_triage_memo,
 )
@@ -70,6 +78,8 @@ def _compute_disposition_and_counts(
 
 
 GENESIS_HASH = "0" * 64
+_DUMMY_PASSWORD_HASH = hash_password("DummyTimingGuard!2026")
+_ALLOWED_USER_ROLES = {"applicant", "permit_tech", "examiner", "supervisor", "admin"}
 
 
 def _audit_row_hash(prev_hash: str, *fields: object) -> str:
@@ -218,7 +228,26 @@ class ReviewStore:
                     signed_off_at TEXT,
                     updated_at TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS users (
+                    user_id TEXT PRIMARY KEY,
+                    email TEXT UNIQUE NOT NULL,
+                    password_hash TEXT NOT NULL,
+                    full_name TEXT NOT NULL,
+                    studio_name TEXT NOT NULL,
+                    role TEXT NOT NULL DEFAULT 'applicant',
+                    created_at TEXT NOT NULL
+                );
                 """
+            )
+            app_cols = {
+                str(r["name"])
+                for r in conn.execute("PRAGMA table_info(applications)").fetchall()
+            }
+            if "owner_user_id" not in app_cols:
+                conn.execute("ALTER TABLE applications ADD COLUMN owner_user_id TEXT")
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_apps_owner ON applications(owner_user_id)"
             )
             self._backfill_audit_chain(conn)
 
@@ -247,6 +276,227 @@ class ReviewStore:
             )
             prev = h
 
+    # ------------------------------------------------------------------
+    # Phase 14 (v6.0) — Multi-Tenant Architect Studio Users & Ownership
+    # ------------------------------------------------------------------
+
+    def create_user(
+        self,
+        email: str,
+        password: str,
+        full_name: str,
+        studio_name: str,
+        role: str = "applicant",
+    ) -> AuthenticatedUser:
+        norm_email = validate_email_and_password(email, password)
+        clean_name = full_name.strip()
+        clean_studio = studio_name.strip()
+        clean_role = role.strip().lower()
+        if not clean_name or len(clean_name) > 120:
+            raise ValueError("Full name must be between 1 and 120 characters.")
+        if not clean_studio or len(clean_studio) > 120:
+            raise ValueError("Studio / firm name must be between 1 and 120 characters.")
+        if clean_role not in _ALLOWED_USER_ROLES:
+            raise ValueError(f"Invalid user role '{role}'.")
+
+        user_id = f"USR-{secrets.token_hex(8).upper()}"
+        pw_hash = hash_password(password)
+        now = _utc_now()
+
+        try:
+            with self._connect() as conn:
+                conn.execute(
+                    """
+                    INSERT INTO users (
+                        user_id, email, password_hash, full_name, studio_name, role, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (user_id, norm_email, pw_hash, clean_name, clean_studio, clean_role, now),
+                )
+                conn.execute(
+                    """
+                    INSERT INTO audit_events (
+                        application_id, actor_type, actor_id, event_type,
+                        timestamp_utc, duration_ms, summary, details_json
+                    ) VALUES ('SYSTEM_AUTH', 'USER', ?, 'STUDIO_USER_REGISTERED', ?, NULL, ?, ?)
+                    """,
+                    (
+                        user_id,
+                        now,
+                        f"Registered studio account {user_id} ({clean_studio}, role={clean_role}).",
+                        json.dumps({"studio_name": clean_studio, "role": clean_role}),
+                    ),
+                )
+        except sqlite3.IntegrityError as exc:
+            raise ValueError("An account with this email address already exists.") from exc
+
+        return AuthenticatedUser(
+            user_id=user_id,
+            email=norm_email,
+            full_name=clean_name,
+            studio_name=clean_studio,
+            role=clean_role,
+        )
+
+    def authenticate_user(self, email: str, password: str) -> AuthenticatedUser | None:
+        norm_email = email.strip().lower()
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM users WHERE email = ?",
+                (norm_email,),
+            ).fetchone()
+
+        if row is None:
+            # Constant-work dummy scrypt verification prevents timing user-enumeration
+            verify_password(password, _DUMMY_PASSWORD_HASH)
+            return None
+
+        if not verify_password(password, str(row["password_hash"])):
+            return None
+
+        return AuthenticatedUser(
+            user_id=str(row["user_id"]),
+            email=str(row["email"]),
+            full_name=str(row["full_name"]),
+            studio_name=str(row["studio_name"]),
+            role=str(row["role"]),
+        )
+
+    def get_user_by_id(self, user_id: str) -> AuthenticatedUser | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM users WHERE user_id = ?",
+                (user_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        return AuthenticatedUser(
+            user_id=str(row["user_id"]),
+            email=str(row["email"]),
+            full_name=str(row["full_name"]),
+            studio_name=str(row["studio_name"]),
+            role=str(row["role"]),
+        )
+
+    def get_application_owner(self, application_id: str) -> tuple[bool, str | None]:
+        """Return `(exists, owner_user_id)` to guard against cross-tenant overwrite."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT owner_user_id FROM applications WHERE application_id = ?",
+                (application_id,),
+            ).fetchone()
+        if row is None:
+            return False, None
+        return True, (str(row["owner_user_id"]) if row["owner_user_id"] else None)
+
+    def list_user_applications(self, owner_user_id: str) -> dict[str, Any]:
+        """List applications strictly owned by `owner_user_id` (Multi-Tenant Studio Workspace)."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM applications WHERE owner_user_id = ? ORDER BY updated_at DESC",
+                (owner_user_id,),
+            ).fetchall()
+
+        items: list[dict[str, Any]] = []
+        for r in rows:
+            ro = json.loads(r["review_output_json"])
+            items.append(
+                {
+                    "application_id": r["application_id"],
+                    "jurisdiction": ro.get("jurisdiction", "seattle_wa"),
+                    "permit_type": ro.get("permit_type", "detached_adu"),
+                    "site_address": r["site_address"],
+                    "parcel_apn": r["parcel_apn"],
+                    "zoning_district": r["zoning_district"],
+                    "applicant_name": r["applicant_name"],
+                    "code_pack_version": r["code_pack_version"],
+                    "overall_disposition": r["overall_disposition"],
+                    "fail_count": int(r["fail_count"]),
+                    "missing_count": int(r["missing_count"]),
+                    "escalate_count": int(r["escalate_count"]),
+                    "pass_count": int(r["pass_count"]),
+                    "signed_off": bool(r["signed_off"]),
+                    "signed_off_at": r["signed_off_at"],
+                    "latency_seconds": ro.get("latency_seconds"),
+                    "updated_at": r["updated_at"],
+                }
+            )
+
+        return {
+            "kpis": {
+                "total_projects": len(items),
+                "ready_for_verification": sum(
+                    1
+                    for x in items
+                    if x["overall_disposition"] == OverallDisposition.READY_FOR_VERIFICATION.value
+                ),
+                "corrections_required": sum(
+                    1
+                    for x in items
+                    if x["overall_disposition"] == OverallDisposition.CORRECTIONS_REQUIRED.value
+                ),
+                "needs_human_judgment": sum(
+                    1
+                    for x in items
+                    if x["overall_disposition"] == OverallDisposition.NEEDS_HUMAN_JUDGMENT.value
+                ),
+                "signed_off_count": sum(1 for x in items if x["signed_off"]),
+            },
+            "projects": items,
+        }
+
+    def get_user_application_detail(
+        self, application_id: str, owner_user_id: str
+    ) -> dict[str, Any]:
+        """Return studio project detail strictly enforcing `owner_user_id` isolation & FR-7 privacy."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM applications WHERE application_id = ?",
+                (application_id,),
+            ).fetchone()
+        if row is None:
+            raise KeyError(f"Project '{application_id}' not found.")
+        if row["owner_user_id"] != owner_user_id:
+            raise PermissionError(
+                "Access denied: project belongs to another studio workspace."
+            )
+
+        ro = json.loads(row["review_output_json"])
+        # FR-7: Omit internal staff deliberation (`examiner_memo_markdown`), raw `pdf_path`, and `audit_events`
+        sanitized_findings: list[dict[str, Any]] = []
+        for f in ro.get("findings", []):
+            fc = dict(f)
+            if fc.get("status") == "ESCALATE":
+                fc["recommended_action"] = (
+                    "Routed to authorized Municipal Plan Examiner / Specialist for discretionary review."
+                )
+            sanitized_findings.append(fc)
+        ro["findings"] = sanitized_findings
+
+        return {
+            "application_id": row["application_id"],
+            "owner_user_id": row["owner_user_id"],
+            "site_address": row["site_address"],
+            "parcel_apn": row["parcel_apn"],
+            "zoning_district": row["zoning_district"],
+            "applicant_name": row["applicant_name"],
+            "code_pack_version": row["code_pack_version"],
+            "overall_disposition": row["overall_disposition"],
+            "counts": {
+                "FAIL": int(row["fail_count"]),
+                "MISSING_INFO": int(row["missing_count"]),
+                "ESCALATE": int(row["escalate_count"]),
+                "PASS": int(row["pass_count"]),
+            },
+            "signed_off": bool(row["signed_off"]),
+            "signed_off_at": row["signed_off_at"] if bool(row["signed_off"]) else None,
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+            "sheets": json.loads(row["sheets_json"]),
+            "discrepancies": json.loads(row["discrepancies_json"]),
+            "review_output": ro,
+        }
+
     def count_applications(self) -> int:
         with self._connect() as conn:
             row = conn.execute("SELECT COUNT(*) AS cnt FROM applications").fetchone()
@@ -257,6 +507,7 @@ class ReviewStore:
         form: ApplicationForm,
         pdf_path: str | Path,
         artifact: AgentRunArtifact,
+        owner_user_id: str | None = None,
     ) -> None:
         ro = artifact.review_output
         disp, counts = _compute_disposition_and_counts(ro.findings)
@@ -288,8 +539,9 @@ class ReviewStore:
                     discrepancies_json, review_output_json, examiner_memo_markdown,
                     code_pack_version, overall_disposition, fail_count,
                     missing_count, escalate_count, pass_count, signed_off,
-                    signed_off_by, signed_off_at, signoff_notes, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, NULL, ?, ?)
+                    signed_off_by, signed_off_at, signoff_notes, created_at, updated_at,
+                    owner_user_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, NULL, ?, ?, ?)
                 ON CONFLICT(application_id) DO UPDATE SET
                     site_address = excluded.site_address,
                     parcel_apn = excluded.parcel_apn,
@@ -311,7 +563,8 @@ class ReviewStore:
                     signed_off_by = NULL,
                     signed_off_at = NULL,
                     signoff_notes = NULL,
-                    updated_at = excluded.updated_at
+                    updated_at = excluded.updated_at,
+                    owner_user_id = COALESCE(excluded.owner_user_id, applications.owner_user_id)
                 """,
                 (
                     form.application_id,
@@ -333,6 +586,7 @@ class ReviewStore:
                     counts["PASS"],
                     now,
                     now,
+                    owner_user_id,
                 ),
             )
 
@@ -777,6 +1031,8 @@ class ReviewStore:
                     "still require human examiner resolution."
                 )
 
+            form = ApplicationForm.model_validate_json(row["form_json"])
+            _, examiner_title, _ = _resolve_letterhead(form.jurisdiction)
             ro = ReviewOutput.model_validate_json(row["review_output_json"])
             now = _utc_now()
             rev_clean = reviewer_id.strip()
@@ -784,7 +1040,7 @@ class ReviewStore:
             # Append examiner sign-off attestation footer to Correction Letter
             signoff_footer = (
                 f"\n\n---\n**EXAMINER SIGN-OFF ATTESTATION:**  \n"
-                f"Reviewed and verified by **{rev_clean}** (City of Seattle SDCI Plan Examiner) on `{now}`.  \n"
+                f"Reviewed and verified by **{rev_clean}** ({examiner_title}) on `{now}`.  \n"
                 + (f"Examiner Notes: *{notes.strip()}*\n" if notes.strip() else "")
             )
             current_md = ro.correction_letter_markdown or ""
