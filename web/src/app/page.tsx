@@ -19,6 +19,7 @@ import {
   FileDown,
   Landmark,
   Sliders,
+  Briefcase,
 } from "lucide-react";
 import {
   ApplicationSummary,
@@ -109,12 +110,14 @@ export default function ReviewerDashboardQueuePage() {
                 Municipal Building Permit &amp; City Hall AI Copilot
               </h1>
               <p className="text-xs text-slate-400 flex flex-wrap items-center gap-1.5">
-                <span>Multi-State Packs:</span>
+                <span>Code Packs:</span>
                 <code className="text-sky-300">WA</code>
                 <span>•</span>
                 <code className="text-violet-300">CA</code>
                 <span>•</span>
                 <code className="text-amber-300">TX</code>
+                <span>•</span>
+                <code className="text-orange-300">INDIA NBC</code>
                 {auditVerification?.ledger_valid && (
                   <span
                     className="ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-mono"
@@ -129,6 +132,13 @@ export default function ReviewerDashboardQueuePage() {
           </div>
 
           <div className="flex items-center gap-2.5 flex-wrap">
+            <Link
+              href="/studio"
+              className="px-3 py-2 rounded-lg bg-orange-500/20 hover:bg-orange-500/30 text-xs font-bold flex items-center gap-1.5 text-orange-300 border border-orange-400/40"
+            >
+              <Briefcase className="w-3.5 h-3.5" />
+              <span>Architect Studio SaaS</span>
+            </Link>
             <Link
               href="/code-packs"
               className="px-3 py-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-xs font-bold flex items-center gap-1.5 text-amber-300 border border-amber-400/30"

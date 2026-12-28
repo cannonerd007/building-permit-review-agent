@@ -284,6 +284,7 @@ export async function uploadApplicationApi(
     applicantName?: string;
     applicationId?: string;
     lookupLiveGis?: boolean;
+    authToken?: string;
   }
 ): Promise<ApplicationDetail> {
   const fd = new FormData();
@@ -312,8 +313,13 @@ export async function uploadApplicationApi(
   if (options.lookupLiveGis) {
     fd.append("lookup_live_gis", "true");
   }
+  const headers: Record<string, string> = {};
+  if (options.authToken) {
+    headers["Authorization"] = `Bearer ${options.authToken}`;
+  }
   const res = await fetch(`${API_BASE}/api/applications/upload`, {
     method: "POST",
+    headers,
     body: fd,
   });
   if (!res.ok) {
@@ -1045,7 +1051,8 @@ export async function uploadDxfApplicationApi(
   dxfFile: File,
   codePackId: string,
   applicantName?: string,
-  applicationId?: string
+  applicationId?: string,
+  authToken?: string
 ): Promise<ApplicationDetail> {
   const fd = new FormData();
   fd.append("cad_dxf", dxfFile);
@@ -1056,8 +1063,13 @@ export async function uploadDxfApplicationApi(
   if (applicationId && applicationId.trim()) {
     fd.append("application_id", applicationId.trim());
   }
+  const headers: Record<string, string> = {};
+  if (authToken) {
+    headers["Authorization"] = `Bearer ${authToken}`;
+  }
   const res = await fetch(`${API_BASE}/api/applications/upload-dxf`, {
     method: "POST",
+    headers,
     body: fd,
   });
   if (!res.ok) {
@@ -1184,4 +1196,181 @@ export async function fetchPublicPermitTrackerApi(
     throw new Error(err.detail || "Permit application not found");
   }
   return res.json();
+}
+
+// ---------------------------------------------------------------------------
+// Phase 14 (v6.0) — Multi-Tenant Architect Studio SaaS Auth & Private Workspace
+// ---------------------------------------------------------------------------
+
+export interface StudioUser {
+  user_id: string;
+  email: string;
+  full_name: string;
+  studio_name: string;
+  role: string;
+}
+
+export interface StudioAuthResponse {
+  token: string;
+  token_type: string;
+  expires_in: number;
+  user: StudioUser;
+}
+
+export interface StudioProjectSummary {
+  application_id: string;
+  jurisdiction: string;
+  permit_type: string;
+  site_address: string;
+  parcel_apn: string;
+  zoning_district: string;
+  applicant_name: string;
+  code_pack_version: string;
+  overall_disposition: OverallDisposition;
+  fail_count: number;
+  missing_count: number;
+  escalate_count: number;
+  pass_count: number;
+  signed_off: boolean;
+  signed_off_at: string | null;
+  latency_seconds: number | null;
+  updated_at: string;
+}
+
+export interface StudioProjectsWorkspaceResponse {
+  disclaimer: string;
+  studio_name: string;
+  user: StudioUser;
+  kpis: {
+    total_projects: number;
+    ready_for_verification: number;
+    corrections_required: number;
+    needs_human_judgment: number;
+    signed_off_count: number;
+  };
+  projects: StudioProjectSummary[];
+}
+
+export interface StudioProjectDetail {
+  disclaimer: string;
+  application_id: string;
+  owner_user_id: string;
+  site_address: string;
+  parcel_apn: string;
+  zoning_district: string;
+  applicant_name: string;
+  code_pack_version: string;
+  overall_disposition: OverallDisposition;
+  counts: Record<FindingStatus, number>;
+  signed_off: boolean;
+  signed_off_at: string | null;
+  created_at: string;
+  updated_at: string;
+  sheets: SheetInfo[];
+  discrepancies: Array<{
+    field: string;
+    form_value: unknown;
+    plan_value: unknown;
+    severity: string;
+    note?: string;
+  }>;
+  review_output: {
+    application_id: string;
+    overall_disposition: OverallDisposition;
+    extracted_facts: Record<string, unknown>;
+    findings: ComplianceFinding[];
+    correction_letter_markdown: string | null;
+    latency_seconds: number | null;
+  };
+}
+
+export async function registerStudioAccountApi(payload: {
+  email: string;
+  password: string;
+  full_name: string;
+  studio_name: string;
+}): Promise<StudioAuthResponse> {
+  const res = await fetch(`${API_BASE}/api/auth/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Registration failed" }));
+    throw new Error(err.detail || "Registration failed");
+  }
+  return res.json();
+}
+
+export async function loginStudioAccountApi(payload: {
+  email: string;
+  password: string;
+}): Promise<StudioAuthResponse> {
+  const res = await fetch(`${API_BASE}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Sign-in failed" }));
+    throw new Error(err.detail || "Sign-in failed");
+  }
+  return res.json();
+}
+
+export async function fetchMyStudioProjectsApi(
+  token: string
+): Promise<StudioProjectsWorkspaceResponse> {
+  const res = await fetch(`${API_BASE}/api/my/projects`, {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Session expired" }));
+    throw new Error(err.detail || "Failed to load studio workspace");
+  }
+  return res.json();
+}
+
+export async function fetchMyStudioProjectDetailApi(
+  token: string,
+  applicationId: string
+): Promise<StudioProjectDetail> {
+  const res = await fetch(
+    `${API_BASE}/api/my/projects/${encodeURIComponent(applicationId)}`,
+    {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+    }
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Access denied" }));
+    throw new Error(err.detail || "Failed to load project detail");
+  }
+  return res.json();
+}
+
+export async function downloadMyStudioRedlinePdfApi(
+  token: string,
+  applicationId: string
+): Promise<void> {
+  const res = await fetch(
+    `${API_BASE}/api/my/projects/${encodeURIComponent(applicationId)}/redline-pdf`,
+    {
+      headers: { Authorization: `Bearer ${token}` },
+    }
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: "Redline export failed" }));
+    throw new Error(err.detail || "Redline export failed");
+  }
+  const blob = await res.blob();
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${applicationId}_studio_redline.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(url);
 }

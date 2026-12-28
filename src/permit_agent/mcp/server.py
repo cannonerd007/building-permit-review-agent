@@ -42,7 +42,7 @@ from permit_agent.security import MAX_PDF_UPLOAD_BYTES
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "building-permit-review-agent"
-SERVER_VERSION = "5.0.0"
+SERVER_VERSION = "6.0.0"
 
 
 class PermitMCPServer:

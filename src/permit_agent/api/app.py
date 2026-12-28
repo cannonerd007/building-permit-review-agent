@@ -13,6 +13,7 @@ Exposes endpoints for:
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 from datetime import datetime, timezone
 import os
 from pathlib import Path
@@ -26,6 +27,16 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from permit_agent.agent.orchestrator import PermitReviewOrchestrator
+from permit_agent.auth.jwt_auth import (
+    AuthenticatedUser,
+    issue_jwt_token,
+    optional_authenticated_user,
+    require_authenticated_user,
+)
+from permit_agent.auth.rate_limit import (
+    SlidingWindowRateLimiter,
+    build_rate_limit_dependency,
+)
 from permit_agent.auth.rbac import MunicipalRole, require_municipal_role
 from permit_agent.batch.processor import BatchPermitProcessor
 from permit_agent.cad.dxf_parser import (
@@ -141,6 +152,18 @@ class OrdinanceImpactRequest(BaseModel):
     parameter_overrides: dict[str, dict[str, Any]] = Field(default_factory=dict)
 
 
+class StudioRegisterRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=160)
+    password: str = Field(min_length=8, max_length=128)
+    full_name: str = Field(min_length=1, max_length=120)
+    studio_name: str = Field(min_length=1, max_length=120)
+
+
+class StudioLoginRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=160)
+    password: str = Field(min_length=1, max_length=128)
+
+
 def create_app(
     db_path: str | Path | None = None,
     uploads_dir: str | Path | None = None,
@@ -191,6 +214,40 @@ def create_app(
     triage_311_agent = Service311TriageAgent(code_pack=cityhall_pack)
     pra_copilot = PublicRecordsCopilot(code_pack=cityhall_pack)
     store = ReviewStore(db_path=resolved_db)
+    rate_limiter = SlidingWindowRateLimiter()
+    auth_rate_guard = build_rate_limit_dependency(
+        rate_limiter,
+        bucket_name="auth",
+        default_per_minute=20,
+        env_override_var="PERMIT_AUTH_RATE_LIMIT_PER_MIN",
+    )
+    upload_rate_guard = build_rate_limit_dependency(
+        rate_limiter,
+        bucket_name="upload",
+        default_per_minute=60,
+        env_override_var="PERMIT_UPLOAD_RATE_LIMIT_PER_MIN",
+    )
+
+    def _enforce_tenant_write_access(
+        target_app_id: str,
+        current_user: AuthenticatedUser | None,
+    ) -> str | None:
+        exists, existing_owner = store.get_application_owner(target_app_id)
+        if exists and existing_owner is not None:
+            is_staff = current_user is not None and current_user.role in (
+                "permit_tech",
+                "examiner",
+                "supervisor",
+                "admin",
+            )
+            if not is_staff and (
+                current_user is None or current_user.user_id != existing_owner
+            ):
+                raise HTTPException(
+                    status_code=403,
+                    detail="Application ID belongs to another architect studio workspace.",
+                )
+        return current_user.user_id if current_user else existing_owner
 
     def resolve_orchestrator(
         permit_type: str | None = None,
@@ -233,8 +290,8 @@ def create_app(
 
     app = FastAPI(
         title="Building Permit Review Agent API",
-        version="0.2.0",
-        description="Human-in-the-Loop Municipal Plan Review Copilot API (Seattle WA Detached ADU v1)",
+        version="6.0.0",
+        description="Multi-Jurisdiction Municipal & Architect SaaS Plan Review Copilot API (US & India)",
         lifespan=lifespan,
     )
 
@@ -326,6 +383,8 @@ def create_app(
         applicant_name: str | None = Form(default=None),
         application_id: str | None = Form(default=None),
         lookup_live_gis: bool = Form(default=False),
+        current_user: AuthenticatedUser | None = Depends(optional_authenticated_user),
+        _rl: None = Depends(upload_rate_guard),
     ) -> dict[str, Any]:
         # 1. Parse optional ApplicationForm JSON (PDF-only + GIS mode supported when omitted!)
         raw_form_str = form_json.strip() if form_json else None
@@ -385,6 +444,7 @@ def create_app(
             app_dir = resolve_child_dir(resolved_uploads, target_app_id)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        resolved_owner_id = _enforce_tenant_write_access(target_app_id, current_user)
         if form is not None:
             form.application_id = target_app_id
 
@@ -403,13 +463,18 @@ def create_app(
             form.permit_type = active_orch.code_pack.manifest.permit_type
             form.jurisdiction = active_orch.code_pack.manifest.jurisdiction
 
+        effective_applicant = applicant_name or (
+            f"{current_user.full_name} ({current_user.studio_name})"
+            if current_user
+            else None
+        )
         use_gis = bool(lookup_live_gis or site_address or parcel_apn)
         artifact = active_orch.review_application(
             pdf_path=saved_pdf,
             form=form,
             site_address=site_address,
             parcel_apn=parcel_apn,
-            applicant_name=applicant_name,
+            applicant_name=effective_applicant,
             application_id=target_app_id,
             lookup_live_gis=use_gis,
         )
@@ -418,11 +483,19 @@ def create_app(
             gis_record=artifact.extraction_bundle.gis_record,
             site_address=site_address,
             parcel_apn=parcel_apn,
-            applicant_name=applicant_name,
+            applicant_name=effective_applicant,
             application_id=target_app_id,
         )
-        store.upsert_agent_run(form=final_form, pdf_path=saved_pdf, artifact=artifact)
-        detail = store.get_application_detail(target_app_id)
+        store.upsert_agent_run(
+            form=final_form,
+            pdf_path=saved_pdf,
+            artifact=artifact,
+            owner_user_id=resolved_owner_id,
+        )
+        if current_user and current_user.role == "applicant":
+            detail = store.get_user_application_detail(target_app_id, current_user.user_id)
+        else:
+            detail = store.get_application_detail(target_app_id)
         return {"disclaimer": GOVERNANCE_DISCLAIMER, **detail}
 
     @app.get("/api/applications/export-csv")
@@ -449,11 +522,14 @@ def create_app(
         application_id: str,
         plan_pdf: UploadFile = File(...),
         form_json: str | None = Form(default=None),
+        current_user: AuthenticatedUser | None = Depends(optional_authenticated_user),
+        _rl: None = Depends(upload_rate_guard),
     ) -> dict[str, Any]:
         try:
             existing = store.get_application_detail(application_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+        _enforce_tenant_write_access(application_id, current_user)
 
         if form_json:
             try:
@@ -784,6 +860,7 @@ def create_app(
         parcel_apn: str | None = Form(default=None),
         applicant_name: str | None = Form(default="Pre-Check Applicant"),
         lookup_live_gis: bool = Form(default=False),
+        _rl: None = Depends(upload_rate_guard),
     ) -> dict[str, Any]:
         """Run an ephemeral pre-submission mock plan check on a PDF without entering the City Hall queue."""
         import tempfile
@@ -1142,6 +1219,8 @@ def create_app(
         code_pack_id: str = Form(default="seattle_wa_dadu_2026"),
         applicant_name: str = Form(default="CAD Architect Submittal"),
         application_id: str | None = Form(default=None),
+        current_user: AuthenticatedUser | None = Depends(optional_authenticated_user),
+        _rl: None = Depends(upload_rate_guard),
     ) -> dict[str, Any]:
         """Ingest an AutoCAD ASCII `.dxf` site drawing, compute exact geometry, render PDF & review."""
         raw_bytes = await cad_dxf.read(MAX_DXF_UPLOAD_BYTES + 1)
@@ -1184,6 +1263,7 @@ def create_app(
             app_dir = resolve_child_dir(resolved_uploads, target_app_id)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        resolved_owner_id = _enforce_tenant_write_access(target_app_id, current_user)
         app_dir.mkdir(parents=True, exist_ok=True)
         (app_dir / "site_plan.dxf").write_bytes(raw_bytes)
         rendered_pdf = render_dxf_to_architectural_pdf(
@@ -1198,8 +1278,16 @@ def create_app(
             application_id=target_app_id,
             lookup_live_gis=False,
         )
-        store.upsert_agent_run(form=form, pdf_path=rendered_pdf, artifact=artifact)
-        detail = store.get_application_detail(target_app_id)
+        store.upsert_agent_run(
+            form=form,
+            pdf_path=rendered_pdf,
+            artifact=artifact,
+            owner_user_id=resolved_owner_id,
+        )
+        if current_user and current_user.role == "applicant":
+            detail = store.get_user_application_detail(target_app_id, current_user.user_id)
+        else:
+            detail = store.get_application_detail(target_app_id)
         return {
             "disclaimer": GOVERNANCE_DISCLAIMER,
             "cad_geometry": geom.model_dump(),
@@ -1226,6 +1314,122 @@ def create_app(
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
+    # ------------------------------------------------------------------
+    # Phase 14 (v6.0) — Multi-Tenant Architect Studio SaaS Auth & Workspace
+    # ------------------------------------------------------------------
+
+    @app.post("/api/auth/register")
+    def register_studio_account(
+        payload: StudioRegisterRequest,
+        _rl: None = Depends(auth_rate_guard),
+    ) -> dict[str, Any]:
+        """Public self-registration for Architect / Applicant Studios (hardcoded role='applicant')."""
+        try:
+            user = store.create_user(
+                email=payload.email,
+                password=payload.password,
+                full_name=payload.full_name,
+                studio_name=payload.studio_name,
+                role="applicant",
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        token = issue_jwt_token(user, ttl_seconds=86400)
+        return {
+            "token": token,
+            "token_type": "Bearer",
+            "expires_in": 86400,
+            "user": asdict(user),
+        }
+
+    @app.post("/api/auth/login")
+    def login_studio_account(
+        payload: StudioLoginRequest,
+        _rl: None = Depends(auth_rate_guard),
+    ) -> dict[str, Any]:
+        user = store.authenticate_user(email=payload.email, password=payload.password)
+        if user is None:
+            raise HTTPException(status_code=401, detail="Invalid email address or password.")
+        token = issue_jwt_token(user, ttl_seconds=86400)
+        return {
+            "token": token,
+            "token_type": "Bearer",
+            "expires_in": 86400,
+            "user": asdict(user),
+        }
+
+    @app.get("/api/auth/me")
+    def get_current_studio_user(
+        current_user: AuthenticatedUser = Depends(require_authenticated_user),
+    ) -> dict[str, Any]:
+        return {"user": asdict(current_user)}
+
+    @app.get("/api/my/projects")
+    def list_my_studio_projects(
+        current_user: AuthenticatedUser = Depends(require_authenticated_user),
+    ) -> dict[str, Any]:
+        workspace = store.list_user_applications(current_user.user_id)
+        return {
+            "disclaimer": GOVERNANCE_DISCLAIMER,
+            "studio_name": current_user.studio_name,
+            "user": asdict(current_user),
+            **workspace,
+        }
+
+    @app.get("/api/my/projects/{application_id}")
+    def get_my_studio_project_detail(
+        application_id: str,
+        current_user: AuthenticatedUser = Depends(require_authenticated_user),
+    ) -> dict[str, Any]:
+        try:
+            validate_application_id(application_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        try:
+            detail = store.get_user_application_detail(application_id, current_user.user_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        return {"disclaimer": GOVERNANCE_DISCLAIMER, **detail}
+
+    @app.get("/api/my/projects/{application_id}/redline-pdf")
+    def download_my_studio_redline_pdf(
+        application_id: str,
+        current_user: AuthenticatedUser = Depends(require_authenticated_user),
+    ) -> Response:
+        try:
+            validate_application_id(application_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        try:
+            # Verify strict tenant ownership first
+            _ = store.get_user_application_detail(application_id, current_user.user_id)
+            full_detail = store.get_application_detail(application_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+        ro = full_detail["review_output"]
+        pdf_bytes = export_redlined_plan_set_pdf(
+            pdf_path=full_detail["pdf_path"],
+            application_id=application_id,
+            site_address=full_detail["site_address"],
+            overall_disposition=full_detail["overall_disposition"],
+            findings=ro.get("findings", []),
+            signed_off=bool(full_detail["signed_off"]),
+            signed_off_by=full_detail["signed_off_by"],
+        )
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f'attachment; filename="{application_id}_studio_redline.pdf"'
+            },
+        )
+
     return app
 
 
@@ -1234,5 +1438,5 @@ app = create_app()
 
 def run_server() -> None:
     host = os.environ.get("PERMIT_API_HOST", "127.0.0.1")
-    port = int(os.environ.get("PERMIT_API_PORT", "8000"))
+    port = int(os.environ.get("PORT") or os.environ.get("PERMIT_API_PORT", "8000"))
     uvicorn.run("permit_agent.api.app:app", host=host, port=port, reload=False)

@@ -88,6 +88,12 @@ const PACK_OPTIONS = [
     zones: ["SF-1", "SF-2", "SF-3", "SF-3-NP", "LI"],
   },
   {
+    id: "india_nbc_udcpr_2026",
+    label: "India — Residential Plot / Secondary Block (NBC 2016, MBBL & AutoDCR)",
+    defaultZone: "R-1",
+    zones: ["R-1", "R-2", "RESIDENTIAL", "UDCPR-R", "PLOT-RES", "MIDC"],
+  },
+  {
     id: "seattle_wa_deck_2026",
     label: "Seattle, WA — Residential Deck (SDCI Tip 312 & SRC R312)",
     defaultZone: "NR3",

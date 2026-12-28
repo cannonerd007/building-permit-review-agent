@@ -64,6 +64,7 @@ export function UploadPermitModal({ open, onClose, onUploaded }: Props) {
     | "seattle_wa_deck_2026"
     | "sanjose_ca_adu_2026"
     | "austin_tx_adu_2026"
+    | "india_nbc_udcpr_2026"
   >("seattle_wa_dadu_2026");
   const permitType =
     codePackId === "seattle_wa_deck_2026" ? "residential_deck" : "detached_adu";
@@ -319,6 +320,22 @@ export function UploadPermitModal({ open, onClose, onUploaded }: Props) {
                 <div className="text-xs font-bold">Austin, TX ADU (HOME)</div>
                 <div className="text-[10px] opacity-80 font-mono">
                   austin_tx_adu_2026 • 17 rules
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCodePackId("india_nbc_udcpr_2026")}
+                className={`p-2.5 rounded-lg border text-left transition col-span-2 ${
+                  codePackId === "india_nbc_udcpr_2026"
+                    ? "border-slate-900 bg-slate-900 text-white"
+                    : "border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                <div className="text-xs font-bold">
+                  India — NBC 2016, Model Building Bye-Laws &amp; UDCPR / AutoDCR
+                </div>
+                <div className="text-[10px] opacity-80 font-mono">
+                  india_nbc_udcpr_2026 • 17 rules (R-1 / R-2 / UDCPR-R)
                 </div>
               </button>
             </div>
