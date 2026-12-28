@@ -1426,3 +1426,119 @@ class ReviewStore:
                 ]]
             )
         return buf.getvalue()
+
+    def get_public_application_tracker(self, application_id: str) -> dict[str, Any]:
+        """Return a privacy-sanitized, read-only public status payload for applicants (PRD FR-7 & §9).
+
+        Strictly omits host filesystem paths (`pdf_path`), internal staff deliberation
+        (`examiner_memo_markdown`), raw `form` PII, `audit_events`, and unresolved internal
+        `ESCALATE` rationales.
+        """
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM applications WHERE application_id = ?",
+                (application_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(f"Application '{application_id}' not found.")
+
+        ro = json.loads(row["review_output_json"])
+        signed_off = bool(row["signed_off"])
+        disp = str(row["overall_disposition"])
+        raw_applicant = str(row["applicant_name"] or "").strip()
+        words = [w for w in raw_applicant.split() if w and w[0].isalnum()]
+        masked_applicant = " ".join(f"{w[0].upper()}." for w in words[:4]) or "Applicant on File"
+
+        actionable_corrections: list[dict[str, Any]] = []
+        compliant_count = 0
+        specialist_hold_count = 0
+        for f in ro.get("findings", []):
+            st = f.get("status")
+            if st == "PASS":
+                compliant_count += 1
+            elif st == "ESCALATE":
+                specialist_hold_count += 1
+            elif st in ("FAIL", "MISSING_INFO"):
+                cit = f.get("citation") or {}
+                ev = f.get("evidence") or {}
+                actionable_corrections.append(
+                    {
+                        "rule_id": f.get("rule_id"),
+                        "category": f.get("category"),
+                        "status": st,
+                        "section_id": cit.get("section_id"),
+                        "code_title": cit.get("title"),
+                        "summary": f.get("summary"),
+                        "recommended_action": f.get("recommended_action")
+                        or "Revise drawings to demonstrate compliance with the cited code section.",
+                        "sheet_page": ev.get("source_page"),
+                    }
+                )
+
+        if signed_off:
+            final_label = (
+                "Examiner Verified — Ready for Permit Issuance"
+                if disp == "READY_FOR_VERIFICATION"
+                else "Examiner Verified — Applicant Revisions Required"
+            )
+            final_state = "COMPLETED"
+        else:
+            final_label = "Pending Authorized Plan Examiner Sign-Off"
+            final_state = "PENDING"
+
+        milestones = [
+            {
+                "stage": "1. Submittal Intake & Sheet Classification",
+                "state": "COMPLETED",
+                "detail": f"Received at {row['created_at']}",
+            },
+            {
+                "stage": "2. Automated Zoning & Code Pre-Check",
+                "state": "COMPLETED",
+                "detail": (
+                    f"{compliant_count} compliant, {len(actionable_corrections)} deficiency item(s), "
+                    f"{specialist_hold_count} specialist review item(s)"
+                ),
+            },
+            {
+                "stage": "3. Human Plan Examiner Verification",
+                "state": "COMPLETED" if signed_off else "IN_PROGRESS",
+                "detail": (
+                    f"Verified & signed off at {row['signed_off_at']}"
+                    if signed_off
+                    else "Queued for authorized municipal Plan Examiner review"
+                ),
+            },
+            {
+                "stage": "4. Official Review Determination",
+                "state": final_state,
+                "detail": final_label,
+            },
+        ]
+
+        return {
+            "application_id": row["application_id"],
+            "jurisdiction": ro.get("jurisdiction", "seattle_wa"),
+            "permit_type": ro.get("permit_type", "detached_adu"),
+            "site_address": row["site_address"],
+            "zoning_district": row["zoning_district"],
+            "applicant_initials": masked_applicant,
+            "code_pack_version": row["code_pack_version"],
+            "overall_disposition": disp,
+            "is_official_determination": signed_off,
+            "signed_off_at": row["signed_off_at"] if signed_off else None,
+            "status_banner": (
+                "Official Examiner-Verified Plan Review Status"
+                if signed_off
+                else "AI-Assisted Pre-Check Status — Not an Official Permit Determination"
+            ),
+            "counts": {
+                "PASS": compliant_count,
+                "ACTION_REQUIRED": len(actionable_corrections),
+                "PENDING_SPECIALIST_REVIEW": specialist_hold_count,
+            },
+            "milestones": milestones,
+            "actionable_corrections": actionable_corrections,
+            "applicant_letter_markdown": ro.get("correction_letter_markdown") or "",
+            "updated_at": row["updated_at"],
+        }

@@ -59,6 +59,7 @@ from permit_agent.erp.connectors import (
     format_tyler_energov_payload,
     normalize_accela_webhook_to_form,
 )
+from permit_agent.eval.national_benchmark import run_national_benchmark
 from permit_agent.gis.seattle_gis import SeattleGISClient
 from permit_agent.letter.exporter import (
     export_letter_docx,
@@ -1204,6 +1205,26 @@ def create_app(
             "cad_geometry": geom.model_dump(),
             **detail,
         }
+
+    # ------------------------------------------------------------------
+    # Phase 13 (v5.0) — National Multi-State Benchmark & Public Tracker
+    # ------------------------------------------------------------------
+
+    @app.get("/api/benchmarks/national")
+    def get_national_benchmark_scorecard() -> dict[str, Any]:
+        scorecard = run_national_benchmark()
+        return scorecard.model_dump()
+
+    @app.get("/api/public/track/{application_id}")
+    def get_public_permit_tracker(application_id: str) -> dict[str, Any]:
+        try:
+            validate_application_id(application_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        try:
+            return store.get_public_application_tracker(application_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     return app
 
