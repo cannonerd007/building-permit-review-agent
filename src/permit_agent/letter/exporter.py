@@ -168,19 +168,25 @@ def export_letter_pdf(
         # Header banner
         banner_fill = (0.88, 0.96, 0.90) if signed_off else (0.99, 0.94, 0.86)
         banner_color = (0.06, 0.42, 0.20) if signed_off else (0.68, 0.30, 0.04)
-        banner_text = (
-            f"EXAMINER-VERIFIED REVIEW — SIGNED OFF BY: {signed_off_by}"
+        banner_text = _sanitize_pdf_base14_text(
+            f"EXAMINER-VERIFIED REVIEW -- SIGNED OFF BY: {signed_off_by}"
             if signed_off and signed_off_by
-            else "AI-ASSISTED PRE-CHECK DRAFT — NOT AN OFFICIAL PERMIT DETERMINATION"
+            else "AI-ASSISTED PRE-CHECK DRAFT -- NOT AN OFFICIAL PERMIT DETERMINATION"
         )
         page.draw_rect(fitz.Rect(margin_x, 28, page_w - margin_x, 48), color=banner_color, fill=banner_fill, width=0.8)
         page.insert_text((margin_x + 10, 41), banner_text, fontsize=8.2, color=banner_color)
 
-        # Footer
+        # Footer (derive agency header dynamically from first H1 in markdown if present)
+        h1_match = re.search(r"^#\s+(.+)$", markdown_text, flags=re.MULTILINE)
+        agency_footer = _sanitize_pdf_base14_text(
+            h1_match.group(1).split("—")[0].split("--")[0].strip()
+            if h1_match
+            else "Municipal Building Department"
+        )
         page.draw_line((margin_x, page_h - 36), (page_w - margin_x, page_h - 36), color=(0.8, 0.82, 0.85), width=0.6)
         page.insert_text(
             (margin_x, page_h - 22),
-            f"City of Seattle SDCI — Application {application_id}  |  Page {page_num}",
+            f"{agency_footer} -- Application {application_id}  |  Page {page_num}",
             fontsize=8.0,
             color=(0.45, 0.45, 0.45),
         )

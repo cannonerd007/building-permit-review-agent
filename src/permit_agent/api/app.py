@@ -28,6 +28,12 @@ from pydantic import BaseModel, Field
 from permit_agent.agent.orchestrator import PermitReviewOrchestrator
 from permit_agent.auth.rbac import MunicipalRole, require_municipal_role
 from permit_agent.batch.processor import BatchPermitProcessor
+from permit_agent.cad.dxf_parser import (
+    dxf_extraction_to_form,
+    generate_sample_adu_dxf,
+    parse_dxf_geometry,
+    render_dxf_to_architectural_pdf,
+)
 from permit_agent.compiler.ordinance_compiler import (
     SAMPLE_PORTLAND_OR_ORDINANCE,
     OrdinanceCodePackCompiler,
@@ -67,6 +73,13 @@ from permit_agent.precheck.simulator import (
 )
 from permit_agent.rag.retriever import HybridCodeRetriever
 from permit_agent.schemas import ApplicationForm, FindingStatus
+from permit_agent.security import (
+    MAX_DXF_UPLOAD_BYTES,
+    MAX_PDF_UPLOAD_BYTES,
+    MAX_ZIP_UPLOAD_BYTES,
+    resolve_child_dir,
+    validate_application_id,
+)
 
 GOVERNANCE_DISCLAIMER = (
     "AI-Assisted Pre-Check — Not an Official Permit Determination. "
@@ -226,8 +239,15 @@ def create_app(
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=True,
+        allow_origins=[
+            o.strip()
+            for o in os.environ.get(
+                "PERMIT_CORS_ORIGINS",
+                "http://localhost:3000,http://127.0.0.1:3000",
+            ).split(",")
+            if o.strip()
+        ],
+        allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],
     )
@@ -309,7 +329,10 @@ def create_app(
         # 1. Parse optional ApplicationForm JSON (PDF-only + GIS mode supported when omitted!)
         raw_form_str = form_json.strip() if form_json else None
         if not raw_form_str and form_file is not None:
-            raw_form_str = (await form_file.read()).decode("utf-8").strip()
+            raw_form_bytes = await form_file.read(1024 * 1024 + 1)
+            if len(raw_form_bytes) > 1024 * 1024:
+                raise HTTPException(status_code=413, detail="ApplicationForm JSON exceeds 1 MB limit.")
+            raw_form_str = raw_form_bytes.decode("utf-8").strip()
 
         form: ApplicationForm | None = None
         if raw_form_str:
@@ -319,7 +342,12 @@ def create_app(
                 raise HTTPException(status_code=400, detail=f"Invalid ApplicationForm JSON: {exc}") from exc
 
         # 2. Validate PDF integrity before running agent (Section 9 graceful degradation)
-        pdf_bytes = await plan_pdf.read()
+        pdf_bytes = await plan_pdf.read(MAX_PDF_UPLOAD_BYTES + 1)
+        if len(pdf_bytes) > MAX_PDF_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"PDF exceeds the {MAX_PDF_UPLOAD_BYTES // (1024 * 1024)} MB upload limit.",
+            )
         if len(pdf_bytes) < 100 or not pdf_bytes.startswith(b"%PDF"):
             raise HTTPException(
                 status_code=400,
@@ -351,10 +379,14 @@ def create_app(
             or (application_id.strip() if application_id and application_id.strip() else None)
             or f"PERMIT-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}"
         )
+        try:
+            validate_application_id(target_app_id)
+            app_dir = resolve_child_dir(resolved_uploads, target_app_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         if form is not None:
             form.application_id = target_app_id
 
-        app_dir = resolved_uploads / target_app_id
         app_dir.mkdir(parents=True, exist_ok=True)
         saved_pdf = app_dir / "plan_set.pdf"
         saved_pdf.write_bytes(pdf_bytes)
@@ -431,16 +463,27 @@ def create_app(
             form = ApplicationForm.model_validate(existing["form"])
         form.application_id = application_id
 
-        pdf_bytes = await plan_pdf.read()
+        pdf_bytes = await plan_pdf.read(MAX_PDF_UPLOAD_BYTES + 1)
+        if len(pdf_bytes) > MAX_PDF_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"PDF exceeds the {MAX_PDF_UPLOAD_BYTES // (1024 * 1024)} MB upload limit.",
+            )
         if len(pdf_bytes) < 100 or not pdf_bytes.startswith(b"%PDF"):
             raise HTTPException(status_code=400, detail="Resubmitted file is not a valid PDF document.")
 
-        app_dir = resolved_uploads / application_id
+        try:
+            app_dir = resolve_child_dir(resolved_uploads, application_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         app_dir.mkdir(parents=True, exist_ok=True)
         saved_pdf = app_dir / "plan_set_cycle2.pdf"
         saved_pdf.write_bytes(pdf_bytes)
 
-        active_orch = resolve_orchestrator(form.permit_type)
+        active_orch = resolve_orchestrator(
+            permit_type=form.permit_type,
+            jurisdiction=form.jurisdiction,
+        )
         artifact = active_orch.review_application(form=form, pdf_path=saved_pdf)
         updated_detail, diff_report = store.record_resubmission(
             application_id=application_id,
@@ -744,7 +787,12 @@ def create_app(
         """Run an ephemeral pre-submission mock plan check on a PDF without entering the City Hall queue."""
         import tempfile
 
-        pdf_bytes = await plan_pdf.read()
+        pdf_bytes = await plan_pdf.read(MAX_PDF_UPLOAD_BYTES + 1)
+        if len(pdf_bytes) > MAX_PDF_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"PDF exceeds the {MAX_PDF_UPLOAD_BYTES // (1024 * 1024)} MB upload limit.",
+            )
         if len(pdf_bytes) < 100 or not pdf_bytes.startswith(b"%PDF"):
             raise HTTPException(status_code=400, detail="Uploaded file is not a valid PDF document.")
 
@@ -900,8 +948,13 @@ def create_app(
     # ------------------------------------------------------------------
 
     @app.get("/api/audit/verify")
-    def verify_audit_ledger() -> dict[str, Any]:
-        return store.verify_audit_ledger_integrity()
+    def verify_audit_ledger(
+        expected_head: str | None = Query(
+            default=None,
+            description="Externally anchored head SHA-256 to compare against.",
+        ),
+    ) -> dict[str, Any]:
+        return store.verify_audit_ledger_integrity(expected_head=expected_head)
 
     # ------------------------------------------------------------------
     # Phase 11 (v4.0) — Redline Plan PDFs, Batch ZIP Intake & Ordinance Compiler
@@ -956,7 +1009,12 @@ def create_app(
         ),
     ) -> dict[str, Any]:
         active_orch = resolve_orchestrator(code_pack_id=code_pack_id)
-        zip_bytes = await batch_zip.read()
+        zip_bytes = await batch_zip.read(MAX_ZIP_UPLOAD_BYTES + 1)
+        if len(zip_bytes) > MAX_ZIP_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"ZIP exceeds the {MAX_ZIP_UPLOAD_BYTES // (1024 * 1024)} MB upload limit.",
+            )
         processor = BatchPermitProcessor(
             orchestrator=active_orch,
             store=store,
@@ -1003,6 +1061,149 @@ def create_app(
                 },
             )
         return bundle.model_dump()
+
+    # ------------------------------------------------------------------
+    # Phase 12 (v4.5) — Native AutoCAD .DXF Intake & Live Pack Hot-Install
+    # ------------------------------------------------------------------
+
+    @app.post("/api/compiler/install")
+    def hot_install_compiled_code_pack(
+        req: OrdinanceCompileRequest,
+        persist_to_disk: bool = Query(default=False),
+        allow_defaulted_parameters: bool = Query(default=False),
+        _role: MunicipalRole = Depends(
+            require_municipal_role(MunicipalRole.SUPERVISOR, MunicipalRole.ADMIN)
+        ),
+    ) -> dict[str, Any]:
+        """Compile and hot-register a new municipal Code Pack live with zero server restart."""
+        try:
+            bundle = ordinance_compiler.compile(req)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        if bundle.requires_human_review and not allow_defaulted_parameters:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "message": (
+                        "Refusing to hot-install: these thresholds were not found in the ordinance "
+                        "text and would silently use built-in defaults. Fix the source text or pass "
+                        "allow_defaulted_parameters=true after human review."
+                    ),
+                    "defaulted_parameters": bundle.defaulted_parameters,
+                },
+            )
+
+        _, sections = ordinance_compiler._parse_or_normalize_sections(
+            bundle.normalized_corpus_markdown, "corpus/compiled_ordinance.md"
+        )
+        pack_root = repo_root / "code_packs"
+        if persist_to_disk:
+            saved_dir = ordinance_compiler.write_to_directory(bundle, pack_root)
+            live_pack = CodePack.load(saved_dir)
+        else:
+            live_pack = CodePack(
+                root_dir=pack_root / bundle.pack_id,
+                manifest=bundle.manifest,
+                rules=bundle.rules,
+                sections=sections,
+            )
+
+        pid = live_pack.manifest.pack_id
+        all_packs[pid] = live_pack
+        orchestrators_by_pack_id[pid] = PermitReviewOrchestrator(
+            code_pack=live_pack, gis_client=gis_client
+        )
+        pack_retrievers[pid] = HybridCodeRetriever(live_pack)
+        what_if_simulator.register_pack(live_pack)
+
+        return {
+            "installed": True,
+            "persisted_to_disk": persist_to_disk,
+            "pack_id": pid,
+            "registered_code_packs": sorted(all_packs.keys()),
+            "bundle": bundle.model_dump(),
+        }
+
+    @app.get("/api/cad/sample-dxf")
+    def download_sample_dxf(compliant: bool = Query(default=True)) -> Response:
+        dxf_str = generate_sample_adu_dxf(compliant=compliant)
+        fname = "sample_compliant_adu.dxf" if compliant else "sample_noncompliant_adu.dxf"
+        return Response(
+            content=dxf_str.encode("utf-8"),
+            media_type="application/dxf",
+            headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+        )
+
+    @app.post("/api/applications/upload-dxf")
+    async def upload_dxf_application(
+        cad_dxf: UploadFile = File(...),
+        code_pack_id: str = Form(default="seattle_wa_dadu_2026"),
+        applicant_name: str = Form(default="CAD Architect Submittal"),
+        application_id: str | None = Form(default=None),
+    ) -> dict[str, Any]:
+        """Ingest an AutoCAD ASCII `.dxf` site drawing, compute exact geometry, render PDF & review."""
+        raw_bytes = await cad_dxf.read(MAX_DXF_UPLOAD_BYTES + 1)
+        if len(raw_bytes) > MAX_DXF_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"DXF exceeds the {MAX_DXF_UPLOAD_BYTES // (1024 * 1024)} MB upload limit.",
+            )
+        try:
+            dxf_text = raw_bytes.decode("utf-8", errors="replace")
+            geom = parse_dxf_geometry(dxf_text)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        active_orch = resolve_orchestrator(code_pack_id=code_pack_id)
+        target_app_id = (
+            application_id.strip()
+            if application_id and application_id.strip()
+            else f"CAD-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}"
+        )
+
+        # Ensure zoning defaults to the target pack's permitted zone if CAD didn't override it
+        if (
+            geom.zoning_district == "NR3"
+            and active_orch.code_pack.manifest.jurisdiction != "seattle_wa"
+            and active_orch.code_pack.manifest.supported_zones
+        ):
+            geom.zoning_district = active_orch.code_pack.manifest.supported_zones[0]
+
+        form = dxf_extraction_to_form(
+            geom=geom,
+            application_id=target_app_id,
+            jurisdiction=active_orch.code_pack.manifest.jurisdiction,
+            permit_type=active_orch.code_pack.manifest.permit_type,
+            applicant_name=applicant_name,
+        )
+
+        try:
+            validate_application_id(target_app_id)
+            app_dir = resolve_child_dir(resolved_uploads, target_app_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        app_dir.mkdir(parents=True, exist_ok=True)
+        (app_dir / "site_plan.dxf").write_bytes(raw_bytes)
+        rendered_pdf = render_dxf_to_architectural_pdf(
+            geom=geom,
+            out_pdf_path=app_dir / "plan_set.pdf",
+            application_id=target_app_id,
+        )
+
+        artifact = active_orch.review_application(
+            pdf_path=rendered_pdf,
+            form=form,
+            application_id=target_app_id,
+            lookup_live_gis=False,
+        )
+        store.upsert_agent_run(form=form, pdf_path=rendered_pdf, artifact=artifact)
+        detail = store.get_application_detail(target_app_id)
+        return {
+            "disclaimer": GOVERNANCE_DISCLAIMER,
+            "cad_geometry": geom.model_dump(),
+            **detail,
+        }
 
     return app
 

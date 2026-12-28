@@ -17,6 +17,7 @@ Compatible with Claude Code, Antigravity, Cursor, and any MCP 2024-11-05+ client
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 import sys
@@ -40,7 +41,7 @@ from permit_agent.rag.retriever import HybridCodeRetriever
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "building-permit-review-agent"
-SERVER_VERSION = "4.0.0"
+SERVER_VERSION = "4.5.0"
 
 
 class PermitMCPServer:
@@ -277,7 +278,7 @@ class PermitMCPServer:
                 requester_name=str(args["requester_name"]),
                 request_text=str(args["request_text"]),
                 declared_commercial_purpose=bool(args.get("declared_commercial_purpose", False)),
-                received_date="2026-04-01",
+                received_date=datetime.now(timezone.utc).date().isoformat(),
                 documents=[
                     CandidateRecordDoc(
                         doc_id="DOC-MCP-1",

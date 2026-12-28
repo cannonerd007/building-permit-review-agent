@@ -40,6 +40,36 @@ def _format_plan_reference(
     return f"`{finding.evidence.source_doc}` — {sheet_str} (Page {pno})"
 
 
+JURISDICTION_LETTERHEAD: dict[str, tuple[str, str, str]] = {
+    "seattle_wa": (
+        "CITY OF SEATTLE — DEPARTMENT OF CONSTRUCTION & INSPECTIONS (SDCI)",
+        "City of Seattle SDCI Plan Examiner",
+        "Seattle Municipal Code (SMC) Title 23/25 and SDCI Submittal Tips",
+    ),
+    "sanjose_ca": (
+        "CITY OF SAN JOSE — PLANNING, BUILDING & CODE ENFORCEMENT (PBCE)",
+        "City of San Jose PBCE Plan Check Examiner",
+        "San Jose Municipal Code (SJMC) Title 20, Cal. Gov. Code §§ 66314–66323, and Bulletin #210",
+    ),
+    "austin_tx": (
+        "CITY OF AUSTIN — DEVELOPMENT SERVICES DEPARTMENT (DSD)",
+        "City of Austin DSD Residential Plan Examiner",
+        "Austin Land Development Code (LDC) § 25-2-774, HOME Initiative, and DSD Checklists",
+    ),
+}
+
+
+def _resolve_letterhead(jurisdiction: str) -> tuple[str, str, str]:
+    if jurisdiction in JURISDICTION_LETTERHEAD:
+        return JURISDICTION_LETTERHEAD[jurisdiction]
+    pretty = jurisdiction.replace("_", " ").upper()
+    return (
+        f"MUNICIPAL BUILDING & PLANNING DEPARTMENT ({pretty})",
+        f"{pretty} Authorized Plan Examiner",
+        f"{pretty} Compiled Municipal Zoning & Residential ADU Standards",
+    )
+
+
 def generate_correction_letter(
     form: ApplicationForm,
     findings: list[ComplianceFinding],
@@ -51,6 +81,7 @@ def generate_correction_letter(
     """Draft a municipal-standard Plan Review Correction Letter in Markdown."""
     sheet_lookup = sheet_by_page or {}
     r_date = review_date or date.today().isoformat()
+    dept_header, examiner_title, code_authority = _resolve_letterhead(form.jurisdiction)
 
     fails = [f for f in findings if f.status == FindingStatus.FAIL]
     missing = [f for f in findings if f.status == FindingStatus.MISSING_INFO]
@@ -61,9 +92,9 @@ def generate_correction_letter(
 
     lines: list[str] = [
         "> **AI-Assisted Pre-Check — Not an Official Permit Determination**  ",
-        "> *This draft review requires verification and sign-off by an authorized City of Seattle SDCI Plan Examiner prior to issuance.*",
+        f"> *This draft review requires verification and sign-off by an authorized {examiner_title} prior to issuance.*",
         "",
-        "# CITY OF SEATTLE — DEPARTMENT OF CONSTRUCTION & INSPECTIONS (SDCI)",
+        f"# {dept_header}",
         "## PLAN REVIEW CORRECTION & COMPLETENESS LETTER",
         "",
         "| Field | Submittal Detail |",
@@ -72,7 +103,7 @@ def generate_correction_letter(
         f"| **Project Address** | {form.site_address} |",
         f"| **Parcel APN** | `{form.parcel_apn}` |",
         f"| **Zoning District** | `{form.zoning_district}` |",
-        f"| **Permit Type** | {'Residential Deck (SDCI Tip 312)' if form.permit_type == 'residential_deck' else 'Detached Accessory Dwelling Unit (DADU)'} |",
+        f"| **Permit Type** | {'Residential Deck (Tip 312)' if form.permit_type == 'residential_deck' else 'Detached Accessory Dwelling Unit (ADU)'} |",
         f"| **Applicant** | {form.applicant_name} |",
         f"| **Review Cycle / Date** | Cycle #{review_cycle} — {r_date} |",
         f"| **Review Status** | **`{disposition.value}`** |",
@@ -81,7 +112,7 @@ def generate_correction_letter(
         "",
         "## 1. Executive Summary",
         "",
-        f"SDCI initial zoning and submittal screening evaluated **{len(findings)}** applicable standards under Seattle Municipal Code (SMC) Title 23/25 and SDCI Submittal Tips:",
+        f"Initial zoning and submittal screening evaluated **{len(findings)}** applicable standards under {code_authority}:",
         f"- **Code Violations Requiring Revision (`FAIL`):** {len(fails)}",
         f"- **Incomplete Submittal Items (`MISSING_INFO`):** {len(missing)}",
         f"- **Items Routed for Specialist / Planner Verification:** {len(escalations)}",
@@ -128,7 +159,7 @@ def generate_correction_letter(
             [
                 "## 3. Items Pending City Plan Examiner / Specialist Verification",
                 "",
-                f"Please note that **{len(escalations)}** item(s) on this application involve discretionary overlays, historic/environmental verification, document discrepancies, or scan-legibility checks and have been routed directly to a human SDCI Plan Examiner prior to final determination.",
+                f"Please note that **{len(escalations)}** item(s) on this application involve discretionary overlays, historic/environmental verification, document discrepancies, or scan-legibility checks and have been routed directly to a human {examiner_title} prior to final determination.",
                 "",
             ]
         )
@@ -136,7 +167,7 @@ def generate_correction_letter(
     lines.extend(
         [
             "---",
-            "*Prepared by SDCI Building Permit Review Copilot — Pending Human Plan Examiner Sign-Off.*",
+            f"*Prepared by Municipal Building Permit Review Copilot ({form.jurisdiction}) — Pending Human Plan Examiner Sign-Off.*",
         ]
     )
     return "\n".join(lines) + "\n"
