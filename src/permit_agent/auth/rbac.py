@@ -21,6 +21,8 @@ from typing import Callable
 
 from fastapi import Header, HTTPException
 
+from permit_agent.auth.jwt_auth import decode_and_verify_jwt
+
 
 class MunicipalRole(str, Enum):
     APPLICANT = "applicant"
@@ -35,9 +37,30 @@ def require_municipal_role(*allowed: MunicipalRole) -> Callable[..., MunicipalRo
     allowed_values = sorted(r.value for r in allowed_set)
 
     def _dependency(
+        authorization: str | None = Header(default=None, alias="Authorization"),
         x_permit_role: str | None = Header(default=None, alias="X-Permit-Role"),
         x_permit_api_key: str | None = Header(default=None, alias="X-Permit-API-Key"),
     ) -> MunicipalRole:
+        # 1. Signed Bearer JWT takes precedence when provided (works in both dev & enforced modes)
+        if authorization and authorization.strip():
+            parts = authorization.strip().split(" ", 1)
+            if len(parts) != 2 or parts[0].lower() != "bearer":
+                raise HTTPException(status_code=401, detail="Invalid Authorization Bearer header.")
+            jwt_user = decode_and_verify_jwt(parts[1])
+            try:
+                jwt_role = MunicipalRole(jwt_user.role.lower())
+            except ValueError as exc:
+                raise HTTPException(status_code=403, detail="Invalid role claim in JWT.") from exc
+            if jwt_role not in allowed_set and jwt_role != MunicipalRole.ADMIN:
+                raise HTTPException(
+                    status_code=403,
+                    detail=(
+                        f"Role '{jwt_role.value}' is not authorized for this municipal staff action. "
+                        f"Required role: {allowed_values}."
+                    ),
+                )
+            return jwt_role
+
         enforce = os.environ.get("PERMIT_ENFORCE_RBAC", "false").strip().lower() in (
             "1",
             "true",
