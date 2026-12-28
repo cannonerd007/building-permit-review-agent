@@ -35,6 +35,9 @@ jobs:
           print('PRD v1.0 Benchmark Gate Verified:', sc['exit_criteria_checks'])
           "
 
+      - name: Run 20-case National 4-Pack Multi-State Benchmark Gate (WA / CA / TX)
+        run: uv run permit-eval-national --strict-exit
+
   frontend-nextjs-build:
     name: Next.js Reviewer UI Audit & Production Build
     runs-on: ubuntu-latest
