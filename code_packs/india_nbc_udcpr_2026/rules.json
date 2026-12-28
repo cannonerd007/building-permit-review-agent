@@ -1,0 +1,282 @@
+[
+  {
+    "rule_id": "COMP_REQUIRED_SHEETS",
+    "category": "COMPLETENESS",
+    "title": "Mandatory OBPS / AutoDCR Sanction Drawing Sheets",
+    "description": "Submittal package must include SITE_PLAN, FLOOR_PLAN, and ELEVATIONS sheets.",
+    "section_id": "OBPS AutoDCR Checklist §1.1",
+    "corpus_file": "corpus/autodcr_fire_overlays.md",
+    "excerpt": "Every residential building permission submittal uploaded to the Municipal Online Building Plan Sanction (OBPS / AutoDCR) portal must contain at minimum: (1) Key / Site & Marginal Open-Space Layout Plan (SITE_PLAN), (2) Dimensioned Built-Up / FSI Floor Plan (FLOOR_PLAN), and (3) Section & Exterior Building Elevations (ELEVATIONS).",
+    "severity": "BLOCKING",
+    "parameters": {
+      "required_sheets": ["SITE_PLAN", "FLOOR_PLAN", "ELEVATIONS"]
+    },
+    "exceptions": [],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "COMP_SITE_PLAN_ANNOTATIONS",
+    "category": "COMPLETENESS",
+    "title": "AutoDCR Site Plan North Point, Scale & Scan Legibility",
+    "description": "Site plan must clearly display North Point, scale, plot lines, and legible dimensions.",
+    "section_id": "OBPS AutoDCR Checklist §1.2",
+    "corpus_file": "corpus/autodcr_fire_overlays.md",
+    "excerpt": "Every Site & Layout Plan submitted for AutoDCR / Municipal scrutiny must clearly display a North Point, Drawing Scale, plot boundary dimensions, road width, existing and proposed plinth footprints, and legible setback dimensions at >= 150 DPI.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "require_north_arrow": true,
+      "require_scale": true,
+      "require_lot_dimensions": true,
+      "min_confidence": 0.75
+    },
+    "exceptions": [],
+    "escalation_conditions": [
+      "Low-DPI raster scan (< 0.75 confidence) triggers ESCALATE to Assistant Town Planner."
+    ]
+  },
+  {
+    "rule_id": "COMP_APPLICANT_SIGNATURE",
+    "category": "COMPLETENESS",
+    "title": "COA Licensed Architect & Owner Signature Consistency",
+    "description": "Application must carry Owner/COA Architect signature and match drawing FSI / plinth figures.",
+    "section_id": "Architect COA Attestation §1.3",
+    "corpus_file": "corpus/autodcr_fire_overlays.md",
+    "excerpt": "Pursuant to the Architects Act, 1972 and Municipal Building Bye-Laws, every building permission application must carry the Owner and Council of Architecture (COA) Licensed Architect / Licensed Engineer signature attestation, and area statements on the application form must match the drawing FSI / plinth area schedule.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "require_signature": true,
+      "linear_discrepancy_threshold_ft": 0.5,
+      "area_discrepancy_threshold_pct": 2.0
+    },
+    "exceptions": [],
+    "escalation_conditions": [
+      "Material form-vs-drawing FSI/plinth discrepancy triggers ESCALATE."
+    ]
+  },
+  {
+    "rule_id": "ELIG_ZONING_DISTRICT",
+    "category": "ELIGIBILITY",
+    "title": "Permissible Residential Land-Use Zone (R-1 / R-2 / UDCPR-R)",
+    "description": "Residential construction permitted by right in R-1, R-2, RESIDENTIAL, UDCPR-R, and PLOT-RES zones.",
+    "section_id": "MBBL 2016 § 4.2 & UDCPR Reg. 3.1",
+    "corpus_file": "corpus/nbc_2016_mbbl_residential.md",
+    "excerpt": "Detached residential structures, outhouses, servant quarters, and secondary residential dwelling blocks are permissible by right on sanctioned residential plots located in Residential Land-Use Zones (R-1, R-2, RESIDENTIAL, UDCPR-R, and PLOT-RES).",
+    "severity": "BLOCKING",
+    "parameters": {
+      "permitted_zones": ["R-1", "R-2", "RESIDENTIAL", "UDCPR-R", "PLOT-RES"],
+      "prohibited_zone_prefixes": ["IND", "MIDC", "HI", "SEZ-IND"]
+    },
+    "exceptions": [],
+    "escalation_conditions": [
+      "TOD / Special Planning Authority zones escalate to Town Planning Officer."
+    ]
+  },
+  {
+    "rule_id": "ELIG_MAX_ADU_COUNT",
+    "category": "ELIGIBILITY",
+    "title": "Maximum Secondary Residential Units per Plot",
+    "description": "Up to 2 secondary residential units permitted under ministerial OBPS / AutoDCR scrutiny.",
+    "section_id": "UDCPR Reg. 6.1.1 Dwelling Units",
+    "corpus_file": "corpus/nbc_2016_mbbl_residential.md",
+    "excerpt": "On a low-rise individual residential plot governed by standard ministerial OBPS / AutoDCR scrutiny, a maximum of two (2) accessory/secondary residential units are permissible within the sanctioned plot FSI envelope.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "max_total_adus": 2
+    },
+    "exceptions": [],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "AREA_MAX_GFA",
+    "category": "FLOOR_AREA",
+    "title": "Chargeable FSI Built-Up Area Cap (1,200 sq.ft / ~111.5 sq.m)",
+    "description": "Chargeable secondary dwelling FSI built-up area <= 1,200.0 sq.ft (200 sq.ft stilt/garage + 50 sq.ft utility FSI-free).",
+    "section_id": "UDCPR Reg. 6.2 FSI / Built-Up Cap",
+    "corpus_file": "corpus/nbc_2016_mbbl_residential.md",
+    "excerpt": "For ministerial secondary residential block / outhouse scrutiny under MBBL 2016 and UDCPR Regulation 6.2, the chargeable built-up floor area (FSI) of the detached secondary dwelling block shall not exceed 1,200.0 sq.ft (~111.5 sq.m), excluding up to 200.0 sq.ft stilt/garage parking and 50.0 sq.ft cycle/utility storage.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "max_chargeable_gfa_sqft": 1200.0,
+      "max_garage_exclusion_sqft": 200.0,
+      "max_bike_storage_exclusion_sqft": 50.0
+    },
+    "exceptions": [
+      "Up to 200 sq.ft stilt/covered vehicle parking and 50 sq.ft cycle/utility storage exempt from FSI."
+    ],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "COV_MAX_LOT_COVERAGE",
+    "category": "LOT_COVERAGE",
+    "title": "Maximum Permissible Plot Ground Coverage (50%)",
+    "description": "Combined plinth ground coverage on residential plots shall not exceed 50.0% of net plot area.",
+    "section_id": "MBBL 2016 Table 4.3 Ground Coverage",
+    "corpus_file": "corpus/nbc_2016_mbbl_residential.md",
+    "excerpt": "Under MoHUA Model Building Bye-Laws Table 4.3 for low-rise plotted residential development, the combined ground-floor plinth / footprint coverage of all existing and proposed buildings on the plot shall not exceed 50.0% of total net plot area.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "max_lot_coverage_pct": 50.0
+    },
+    "exceptions": [],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "HEIGHT_MAX_LIMIT",
+    "category": "HEIGHT",
+    "title": "NBC Low-Rise Building Height Limit (30 ft / ~9.0m Base, 35 ft Sloping Roof)",
+    "description": "Max 30.0 ft (~9.14m) base height; up to 35.0 ft (~10.67m) ridge height for >= 4:12 monsoon pitched roof.",
+    "section_id": "NBC 2016 Part 3 Cl. 8.2 Low-Rise Height",
+    "corpus_file": "corpus/nbc_2016_mbbl_residential.md",
+    "excerpt": "Per National Building Code of India (NBC 2016) Part 3 Clause 8.2 and UDCPR low-rise residential building norms, a detached secondary residential dwelling block shall not exceed 30.0 feet (~9.14m) in base wall/parapet height, with an additional 5.0 feet (up to 35.0 feet / ~10.67m) permitted for pitched/sloping roofs >= 4:12.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "max_base_height_ft": 30.0,
+      "min_pitch_for_bonus_rise_per_12": 4.0,
+      "pitched_roof_bonus_ft": 5.0
+    },
+    "exceptions": [
+      "+5.0 ft monsoon pitched-roof ridge allowance when roof slope >= 4:12."
+    ],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "SETBACK_FRONT",
+    "category": "SETBACKS",
+    "title": "NBC Front Marginal Open Space (10.0 ft / 3.0m Minimum)",
+    "description": "Minimum 10.0-foot (3.0m) front marginal open space from road boundary.",
+    "section_id": "NBC 2016 Part 3 Cl. 8.2.3.1 Front Margin",
+    "corpus_file": "corpus/nbc_2016_mbbl_residential.md",
+    "excerpt": "Every low-rise residential building on an individual plot abutting an internal residential road / layout street shall maintain a minimum clear front marginal open space (front setback) of 10.0 feet (3.0 meters).",
+    "severity": "BLOCKING",
+    "parameters": {
+      "standard_front_setback_ft": 10.0,
+      "three_plus_units_front_setback_ft": 10.0,
+      "unit_threshold_for_reduction": 3
+    },
+    "exceptions": [],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "SETBACK_REAR",
+    "category": "SETBACKS",
+    "title": "NBC Rear Marginal Open Space (5.0 ft / 1.5m Standard, 0 ft Service Lane)",
+    "description": "Minimum 5.0-foot (1.5m) rear open space (0.0 ft where abutting dedicated rear service lane).",
+    "section_id": "NBC 2016 Part 3 Cl. 8.2.3.2 Rear Margin",
+    "corpus_file": "corpus/nbc_2016_mbbl_residential.md",
+    "excerpt": "Per NBC 2016 Part 3 Clause 8.2.3.2, a detached residential block shall maintain a minimum rear marginal open space of 5.0 feet (1.5 meters) from the rear plot boundary; where the rear boundary abuts a dedicated public conservancy / service lane, a 0.0-foot rear margin is permissible.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "standard_rear_setback_ft": 5.0,
+      "alley_rear_setback_ft": 0.0
+    },
+    "exceptions": [
+      "0.0 ft rear margin where abutting dedicated public service / conservancy lane."
+    ],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "SETBACK_SIDE_MIN",
+    "category": "SETBACKS",
+    "title": "NBC Side Marginal Open Space (5.0 ft / 1.5m Light & Ventilation Plane)",
+    "description": "Minimum 5.0-foot (1.5m) side marginal open space per NBC 2016 Part 3 Clause 8.2.3.3.",
+    "section_id": "NBC 2016 Part 3 Cl. 8.2.3.3 Side Margin",
+    "corpus_file": "corpus/nbc_2016_mbbl_residential.md",
+    "excerpt": "Per NBC 2016 Part 3 Clause 8.2.3.3 and UDCPR Table 6-D, a minimum clear side marginal open space of 5.0 feet (1.5 meters) shall be maintained from interior side plot boundaries to ensure a 63.5-degree light plane and adequate cross-ventilation.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "min_side_setback_ft": 5.0
+    },
+    "exceptions": [],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "SETBACK_BUILDING_SEPARATION",
+    "category": "SETBACKS",
+    "title": "NBC Inter-Building Clear Distance on Same Plot (6.0 ft / 1.8m)",
+    "description": "Minimum 6.0-foot (~1.83m) clear open space between principal house and detached residential block.",
+    "section_id": "NBC 2016 Part 3 Cl. 8.2.4 Inter-Building",
+    "corpus_file": "corpus/nbc_2016_mbbl_residential.md",
+    "excerpt": "Where two detached low-rise residential buildings stand on the same sanctioned plot, the minimum clear horizontal open space between the principal building and the detached secondary residential block shall not be less than 6.0 feet (~1.83 meters).",
+    "severity": "BLOCKING",
+    "parameters": {
+      "min_separation_ft": 6.0
+    },
+    "exceptions": [],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "ACCESS_PEDESTRIAN_PATH",
+    "category": "SITE_ACCESS",
+    "title": "NBC Part 4 Fire & Egress Approach Pathway (3.5 ft / ~1.05m Min)",
+    "description": "Minimum 3.5-foot unobstructed exterior fire-hose & occupant egress pathway from road frontage.",
+    "section_id": "NBC 2016 Part 4 Cl. 4.4 Fire Access",
+    "corpus_file": "corpus/autodcr_fire_overlays.md",
+    "excerpt": "Per NBC 2016 Part 4 (Fire and Life Safety) Clause 4.4 for low-rise residential structures set back from the street frontage, a continuous unobstructed exterior pathway at least 3.5 feet (~1.07 meters) wide shall connect the public road frontage to the entrance of the rear residential block.",
+    "severity": "BLOCKING",
+    "parameters": {
+      "min_path_width_ft": 3.5
+    },
+    "exceptions": [],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "PARKING_OFF_STREET",
+    "category": "PARKING",
+    "title": "UDCPR Equivalent Car Space (ECS) Requirement (0 Additional ECS)",
+    "description": "0 additional ECS parking spaces required for compact secondary residential unit <= 100 sq.m.",
+    "section_id": "UDCPR Reg. 8.2 ECS Parking",
+    "corpus_file": "corpus/nbc_2016_mbbl_residential.md",
+    "excerpt": "Under UDCPR Regulation 8.2 for secondary residential units / compact tenements below 100 sq.m carpet area on an existing residential plot, 0 additional mandatory off-street Equivalent Car Spaces (ECS) are required.",
+    "severity": "INFO",
+    "parameters": {
+      "min_parking_spaces_required": 0
+    },
+    "exceptions": [],
+    "escalation_conditions": []
+  },
+  {
+    "rule_id": "ESC_CONVERSION_WAIVER",
+    "category": "OVERLAY_DISCRETIONARY",
+    "title": "Existing Outhouse / Garage Regularization & CC/OC Verification",
+    "description": "Pre-existing outhouse/garage conversions escalate for Town Planning Officer CC/OC verification.",
+    "section_id": "UDCPR Reg. 2.4 Existing Structure Regularization",
+    "corpus_file": "corpus/autodcr_fire_overlays.md",
+    "excerpt": "Conversion or adaptive reuse of a pre-existing outhouse, garage, or compound-wall-adjacent structure encroaching into standard NBC marginal open spaces must escalate to the Municipal Building Proposal / Town Planning Officer to verify prior Commencement/Occupancy Certificates (CC/OC).",
+    "severity": "WARNING",
+    "parameters": {},
+    "exceptions": [],
+    "escalation_conditions": [
+      "is_garage_conversion == true triggers ESCALATE."
+    ]
+  },
+  {
+    "rule_id": "ESC_CRITICAL_AREAS_TREES",
+    "category": "OVERLAY_DISCRETIONARY",
+    "title": "Urban Tree Authority NOC & Nallah / Eco-Sensitive Slope Buffer",
+    "description": "Escalates plots impacting protected trees or stormwater Nallah / hill-slope buffers.",
+    "section_id": "Tree Protection Act & Eco-Sensitive Buffer",
+    "corpus_file": "corpus/autodcr_fire_overlays.md",
+    "excerpt": "Plots intersecting a natural storm-water Nallah buffer, steep hill-slope eco-sensitive zone, or requiring felling/transplantation of protected mature trees under the Urban Areas (Preservation of Trees) Act must escalate for Tree Authority NOC.",
+    "severity": "WARNING",
+    "parameters": {},
+    "exceptions": [],
+    "escalation_conditions": [
+      "eca_flag != null or exceptional_tree_conflict == true triggers ESCALATE."
+    ]
+  },
+  {
+    "rule_id": "ESC_HISTORIC_SHORELINE_OVERLAY",
+    "category": "OVERLAY_DISCRETIONARY",
+    "title": "Coastal Regulation Zone (CRZ), ASI Heritage & AAI Airport NOC",
+    "description": "Escalates plots in CRZ-I/II/III, ASI 100m/300m Heritage Precincts, or AAI CCZM Airport Funnel zones.",
+    "section_id": "CRZ Notification 2019 / ASI Heritage / AAI NOC",
+    "corpus_file": "corpus/autodcr_fire_overlays.md",
+    "excerpt": "Plots falling within Coastal Regulation Zone (CRZ-I, CRZ-II, CRZ-III), within the 100m/300m Regulated Area of an Archaeological Survey of India (ASI) Protected Monument / Heritage Precinct, or requiring an Airports Authority of India (AAI) Colour-Coded Zoning Map height NOC must escalate.",
+    "severity": "WARNING",
+    "parameters": {},
+    "exceptions": [],
+    "escalation_conditions": [
+      "historic_or_shoreline_overlay != null triggers ESCALATE."
+    ]
+  }
+]

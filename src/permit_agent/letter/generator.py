@@ -56,6 +56,11 @@ JURISDICTION_LETTERHEAD: dict[str, tuple[str, str, str]] = {
         "City of Austin DSD Residential Plan Examiner",
         "Austin Land Development Code (LDC) § 25-2-774, HOME Initiative, and DSD Checklists",
     ),
+    "india_nbc": (
+        "MUNICIPAL BUILDING PROPOSAL & TOWN PLANNING DEPARTMENT — OBPS / AutoDCR SCRUTINY CELL",
+        "Authorized Town Planning Officer / Municipal Building Engineer (COA / ULB)",
+        "National Building Code of India (NBC 2016 Parts 3 & 4), MoHUA Model Building Bye-Laws, and UDCPR",
+    ),
 }
 
 

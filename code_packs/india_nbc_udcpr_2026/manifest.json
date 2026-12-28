@@ -1,0 +1,15 @@
+{
+  "pack_id": "india_nbc_udcpr_2026",
+  "jurisdiction": "india_nbc",
+  "jurisdiction_name": "India (NBC 2016 & Model Building Bye-Laws / UDCPR)",
+  "permit_type": "detached_adu",
+  "permit_type_name": "Residential Plot / Secondary Dwelling (NBC 2016 & AutoDCR)",
+  "version": "2026.1.0",
+  "effective_date": "2026-01-01",
+  "supported_zones": ["R-1", "R-2", "RESIDENTIAL", "UDCPR-R", "PLOT-RES"],
+  "corpus_files": [
+    "corpus/nbc_2016_mbbl_residential.md",
+    "corpus/autodcr_fire_overlays.md"
+  ],
+  "rule_count": 17
+}

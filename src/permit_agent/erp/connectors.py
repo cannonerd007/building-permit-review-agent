@@ -32,6 +32,7 @@ def format_accela_v4_payload(app_detail: dict[str, Any]) -> dict[str, Any]:
         "seattle_wa": "SEATTLE",
         "sanjose_ca": "SANJOSE",
         "austin_tx": "AUSTIN",
+        "india_nbc": "INDIA_OBPS",
     }
     agency_code = agency_map.get(jurisdiction, jurisdiction.upper())
     accela_workflow_status_map = {
@@ -193,6 +194,9 @@ def normalize_accela_webhook_to_form(webhook_payload: dict[str, Any]) -> Applica
     elif "AUSTIN" in agency or agency == "ATX":
         jurisdiction = "austin_tx"
         default_zone = "SF-3"
+    elif "INDIA" in agency or "OBPS" in agency or "UDCPR" in agency:
+        jurisdiction = "india_nbc"
+        default_zone = "R-1"
     else:
         jurisdiction = "seattle_wa"
         default_zone = "NR3"

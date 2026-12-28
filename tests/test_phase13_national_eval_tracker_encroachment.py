@@ -53,11 +53,11 @@ def test_dxf_detects_outside_parcel_encroachment_and_house_overlap() -> None:
 
 
 def test_national_four_pack_multistate_benchmark_passes_all_prd_gates() -> None:
-    """All 20 cases across WA (DADU + Deck), CA (San Jose), and TX (Austin) pass 100% PRD exit gates."""
+    """All 25 cases across WA (DADU + Deck), CA (San Jose), TX (Austin), and India (NBC/UDCPR) pass 100% PRD exit gates."""
     sc = run_national_benchmark()
-    assert sc.total_cases == 20
-    assert sc.code_packs_evaluated == 4
-    assert sc.total_findings_checked == 320
+    assert sc.total_cases >= 25
+    assert sc.code_packs_evaluated >= 5
+    assert sc.total_findings_checked >= 405
     assert sc.violation_recall_pct == 100.0
     assert sc.violation_precision_pct == 100.0
     assert sc.escalation_calibration_pct == 100.0

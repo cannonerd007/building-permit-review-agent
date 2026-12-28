@@ -1,12 +1,13 @@
-"""National Multi-Jurisdiction Evaluation Benchmark (`permit-eval-national` / v5.0).
+"""National & International Multi-Jurisdiction Evaluation Benchmark (`permit-eval-national` / v6.0).
 
 Scores deterministic compliance accuracy, statutory state-preemption edge cases,
-escalation calibration, and strict citation grounding across all 4 production
-building-permit Code Packs spanning 3 US states:
-  1. `seattle_wa_dadu_2026` (City of Seattle, WA — Detached ADU, 18 rules)
-  2. `seattle_wa_deck_2026` (City of Seattle, WA — Residential Deck Tip 312, 12 rules)
-  3. `sanjose_ca_adu_2026`  (City of San Jose, CA — Detached ADU & CA Gov. Code, 17 rules)
-  4. `austin_tx_adu_2026`   (City of Austin, TX — HOME Initiative ADU, 17 rules)
+escalation calibration, and strict citation grounding across all 5 production
+building-permit Code Packs spanning the US (WA, CA, TX) and India (NBC 2016 / UDCPR):
+  1. `seattle_wa_dadu_2026`  (City of Seattle, WA — Detached ADU, 18 rules)
+  2. `seattle_wa_deck_2026`  (City of Seattle, WA — Residential Deck Tip 312, 12 rules)
+  3. `sanjose_ca_adu_2026`   (City of San Jose, CA — Detached ADU & CA Gov. Code, 17 rules)
+  4. `austin_tx_adu_2026`    (City of Austin, TX — HOME Initiative ADU, 17 rules)
+  5. `india_nbc_udcpr_2026`  (India — NBC 2016, MBBL & AutoDCR/UDCPR Residential, 17 rules)
 """
 
 from __future__ import annotations
@@ -66,7 +67,7 @@ class NationalBenchmarkScorecard(BaseModel):
 
 
 def build_national_benchmark_cases() -> list[NationalBenchmarkCase]:
-    """Return 20 curated ground-truth cases (5 per Code Pack) across WA, CA, and TX."""
+    """Return 25 curated ground-truth cases (5 per Code Pack) across WA, CA, TX, and India NBC."""
     return [
         # ------------------------------------------------------------------
         # 1. SEATTLE, WA — DETACHED ADU (`seattle_wa_dadu_2026`)
@@ -352,6 +353,90 @@ def build_national_benchmark_cases() -> list[NationalBenchmarkCase]:
             ),
             expected_disposition=OverallDisposition.NEEDS_HUMAN_JUDGMENT,
             expected_escalate_rules={"ESC_CRITICAL_AREAS_TREES"},
+        ),
+        # ------------------------------------------------------------------
+        # 5. INDIA — NBC 2016, MBBL & UDCPR / AutoDCR (`india_nbc_udcpr_2026`)
+        # ------------------------------------------------------------------
+        NationalBenchmarkCase(
+            case_id="NAT-IND-NBC-01",
+            description="Compliant R-1 Indian residential plot meeting NBC 3.0m front & 1.5m rear/side margins",
+            sim_input=WhatIfSimulationInput(
+                code_pack_id="india_nbc_udcpr_2026",
+                zoning_district="R-1",
+                lot_area_sqft=5400.0,
+                existing_house_footprint_sqft=1500.0,
+                proposed_dadu_footprint_sqft=750.0,
+                proposed_dadu_gfa_sqft=1150.0,
+                front_setback_ft=12.0,
+                rear_setback_ft=5.0,
+                side_setback_min_ft=5.0,
+                building_separation_ft=6.5,
+                pedestrian_path_width_ft=3.5,
+            ),
+            expected_disposition=OverallDisposition.READY_FOR_VERIFICATION,
+        ),
+        NationalBenchmarkCase(
+            case_id="NAT-IND-NBC-02",
+            description="India NBC plot failing 10.0 ft (3.0m) front margin and 5.0 ft (1.5m) side margin",
+            sim_input=WhatIfSimulationInput(
+                code_pack_id="india_nbc_udcpr_2026",
+                zoning_district="UDCPR-R",
+                front_setback_ft=7.5,
+                side_setback_min_ft=3.5,
+                rear_setback_ft=5.0,
+                building_separation_ft=6.5,
+            ),
+            expected_disposition=OverallDisposition.CORRECTIONS_REQUIRED,
+            expected_fail_rules={"SETBACK_FRONT", "SETBACK_SIDE_MIN"},
+        ),
+        NationalBenchmarkCase(
+            case_id="NAT-IND-NBC-03",
+            description="India UDCPR 200 sq.ft stilt parking FSI exemption + rear service lane 0-ft margin",
+            sim_input=WhatIfSimulationInput(
+                code_pack_id="india_nbc_udcpr_2026",
+                zoning_district="R-2",
+                abuts_alley=True,
+                rear_setback_ft=0.0,
+                front_setback_ft=10.5,
+                side_setback_min_ft=5.0,
+                building_separation_ft=6.5,
+                proposed_dadu_gfa_sqft=1350.0,
+                attached_garage_sqft=200.0,
+            ),
+            expected_disposition=OverallDisposition.READY_FOR_VERIFICATION,
+        ),
+        NationalBenchmarkCase(
+            case_id="NAT-IND-NBC-04",
+            description="India MBBL plot exceeding 1,200 sq.ft chargeable FSI and 50% plinth ground coverage",
+            sim_input=WhatIfSimulationInput(
+                code_pack_id="india_nbc_udcpr_2026",
+                zoning_district="RESIDENTIAL",
+                lot_area_sqft=4500.0,
+                existing_house_footprint_sqft=1600.0,
+                proposed_dadu_footprint_sqft=850.0,
+                proposed_dadu_gfa_sqft=1420.0,
+                front_setback_ft=11.0,
+                rear_setback_ft=5.0,
+                side_setback_min_ft=5.0,
+                building_separation_ft=6.5,
+            ),
+            expected_disposition=OverallDisposition.CORRECTIONS_REQUIRED,
+            expected_fail_rules={"AREA_MAX_GFA", "COV_MAX_LOT_COVERAGE"},
+        ),
+        NationalBenchmarkCase(
+            case_id="NAT-IND-NBC-05",
+            description="India CRZ-II / AAI Airport Funnel NOC + Tree Authority Nallah buffer escalation",
+            sim_input=WhatIfSimulationInput(
+                code_pack_id="india_nbc_udcpr_2026",
+                zoning_district="R-1",
+                front_setback_ft=11.0,
+                building_separation_ft=6.5,
+                eca_flag="Stormwater Nallah 9m Buffer",
+                exceptional_tree_conflict=True,
+                historic_or_shoreline_overlay="CRZ-II & AAI CCZM Height NOC",
+            ),
+            expected_disposition=OverallDisposition.NEEDS_HUMAN_JUDGMENT,
+            expected_escalate_rules={"ESC_CRITICAL_AREAS_TREES", "ESC_HISTORIC_SHORELINE_OVERLAY"},
         ),
     ]
 
