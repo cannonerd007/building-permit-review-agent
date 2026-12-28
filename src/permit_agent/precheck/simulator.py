@@ -122,6 +122,15 @@ class PermitWhatIfSimulator:
             self._retrievers[pack_id] = HybridCodeRetriever(pack)
             self._engines[pack_id] = DeterministicRuleEngine(pack)
 
+    def register_pack(self, pack: CodePack) -> None:
+        """Hot-register a newly compiled CodePack into the live What-If simulator."""
+        if pack.manifest.permit_type == "cityhall_311_pra":
+            return
+        pid = pack.manifest.pack_id
+        self.code_packs[pid] = pack
+        self._retrievers[pid] = HybridCodeRetriever(pack)
+        self._engines[pid] = DeterministicRuleEngine(pack)
+
     def simulate(self, params: WhatIfSimulationInput) -> WhatIfSimulationResult:
         t0 = time.perf_counter()
         pack_id = params.code_pack_id

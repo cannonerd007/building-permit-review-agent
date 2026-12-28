@@ -78,6 +78,9 @@ class CompiledCodePackBundle(BaseModel):
     smoke_test_pass_count: int
     smoke_test_total_rules: int
     grounding_verified: bool
+    defaulted_parameters: list[str] = Field(default_factory=list)
+    requires_human_review: bool = False
+    review_warnings: list[str] = Field(default_factory=list)
 
 
 class OrdinanceCodePackCompiler:
@@ -91,6 +94,7 @@ class OrdinanceCodePackCompiler:
             req.ordinance_markdown, corpus_rel
         )
         params = self._extract_thresholds(req.ordinance_markdown)
+        defaulted: list[str] = list(params.pop("__defaulted__", []))
         rules = self._build_grounded_rules(sections, params, corpus_rel)
 
         manifest = CodePackManifest(
@@ -150,6 +154,13 @@ class OrdinanceCodePackCompiler:
             smoke_test_pass_count=smoke_res.status_counts.get("PASS", 0),
             smoke_test_total_rules=smoke_res.total_rules_checked,
             grounding_verified=True,
+            defaulted_parameters=defaulted,
+            requires_human_review=bool(defaulted),
+            review_warnings=[
+                f"'{name}' was NOT found in the ordinance text; a built-in default was used. "
+                "Verify against the source code before adopting this Code Pack."
+                for name in defaulted
+            ],
         )
 
     def package_as_zip_bytes(self, bundle: CompiledCodePackBundle) -> bytes:
@@ -238,8 +249,11 @@ class OrdinanceCodePackCompiler:
         for z in ZONE_CODE_RE.findall(text):
             if z not in zones:
                 zones.append(z)
+        zones_defaulted = not zones
         if not zones:
             zones = ["R-1", "R-2"]
+
+        used_default: list[bool] = []
 
         def _num(patterns: list[str], default: float) -> float:
             for pat in patterns:
@@ -247,9 +261,12 @@ class OrdinanceCodePackCompiler:
                 if m:
                     raw = m.group(1).replace(",", "")
                     try:
-                        return float(raw)
+                        value = float(raw)
                     except ValueError:
                         continue
+                    used_default.append(False)
+                    return value
+            used_default.append(True)
             return default
 
         max_adus = int(
@@ -330,7 +347,19 @@ class OrdinanceCodePackCompiler:
             )
         )
 
+        order = [
+            "max_total_adus", "max_chargeable_gfa_sqft", "max_lot_coverage_pct",
+            "max_base_height_ft", "pitched_roof_bonus_ft", "standard_front_setback_ft",
+            "standard_rear_setback_ft", "min_side_setback_ft", "min_separation_ft",
+            "min_path_width_ft", "min_parking_spaces_required",
+        ]
+        assert len(order) == len(used_default), "parameter order out of sync with _num calls"
+        defaulted = [n for n, d in zip(order, used_default) if d]
+        if zones_defaulted:
+            defaulted.insert(0, "permitted_zones")
+
         return {
+            "__defaulted__": defaulted,
             "permitted_zones": zones,
             "max_total_adus": max_adus,
             "max_chargeable_gfa_sqft": max_gfa,
