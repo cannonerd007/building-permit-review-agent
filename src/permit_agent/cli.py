@@ -186,5 +186,67 @@ def diff_resubmission_cli() -> None:
         args.output_md.write_text(report.summary_markdown, encoding="utf-8")
 
 
+def batch_triage_cli() -> None:
+    """CLI (`permit-batch`) for bulk triaging a directory or `.zip` of permit submittals."""
+    from permit_agent.batch.processor import BatchPermitProcessor
+    from permit_agent.code_pack import get_code_pack_by_id
+
+    parser = argparse.ArgumentParser(
+        description="Batch-triage a folder or .zip archive of architectural PDF permit packages."
+    )
+    parser.add_argument("--input", type=Path, required=True, help="Directory or .zip archive of PDFs.")
+    parser.add_argument("--code-pack-id", type=str, default="seattle_wa_dadu_2026")
+    parser.add_argument("--output-json", type=Path, help="Optional path to save BatchTriageReport JSON.")
+    args = parser.parse_args()
+
+    pack = get_code_pack_by_id(args.code_pack_id)
+    orch = PermitReviewOrchestrator(code_pack=pack)
+    proc = BatchPermitProcessor(orchestrator=orch)
+
+    if args.input.is_file() and args.input.suffix.lower() == ".zip":
+        report = proc.process_zip_bytes(args.input.read_bytes())
+    else:
+        report = proc.process_directory(args.input)
+
+    print(report.model_dump_json(indent=2))
+    if args.output_json:
+        args.output_json.parent.mkdir(parents=True, exist_ok=True)
+        args.output_json.write_text(report.model_dump_json(indent=2) + "\n", encoding="utf-8")
+
+
+def compile_ordinance_cli() -> None:
+    """CLI (`permit-compile-pack`) for compiling raw municipal ordinance text into a Code Pack."""
+    from permit_agent.compiler.ordinance_compiler import (
+        SAMPLE_PORTLAND_OR_ORDINANCE,
+        OrdinanceCodePackCompiler,
+        OrdinanceCompileRequest,
+    )
+
+    parser = argparse.ArgumentParser(
+        description="Compile raw municipal zoning ordinance text into a grounded Code Pack."
+    )
+    parser.add_argument("--ordinance-file", type=Path, help="Markdown/text ordinance file (defaults to Portland OR sample).")
+    parser.add_argument("--jurisdiction-slug", type=str, default="portland_or")
+    parser.add_argument("--jurisdiction-name", type=str, default="City of Portland, OR")
+    parser.add_argument("--out-root", type=Path, required=True, help="Target directory where <pack_id>/ will be created.")
+    args = parser.parse_args()
+
+    raw_text = (
+        args.ordinance_file.read_text(encoding="utf-8")
+        if args.ordinance_file
+        else SAMPLE_PORTLAND_OR_ORDINANCE
+    )
+    compiler = OrdinanceCodePackCompiler()
+    bundle = compiler.compile(
+        OrdinanceCompileRequest(
+            jurisdiction_slug=args.jurisdiction_slug,
+            jurisdiction_name=args.jurisdiction_name,
+            ordinance_markdown=raw_text,
+        )
+    )
+    pack_dir = compiler.write_to_directory(bundle, args.out_root)
+    print(f"Compiled & verified Code Pack '{bundle.pack_id}' -> {pack_dir}")
+
+
 if __name__ == "__main__":
     run_benchmark_cli()

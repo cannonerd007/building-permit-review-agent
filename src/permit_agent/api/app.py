@@ -27,6 +27,12 @@ from pydantic import BaseModel, Field
 
 from permit_agent.agent.orchestrator import PermitReviewOrchestrator
 from permit_agent.auth.rbac import MunicipalRole, require_municipal_role
+from permit_agent.batch.processor import BatchPermitProcessor
+from permit_agent.compiler.ordinance_compiler import (
+    SAMPLE_PORTLAND_OR_ORDINANCE,
+    OrdinanceCodePackCompiler,
+    OrdinanceCompileRequest,
+)
 from permit_agent.cityhall.public_records import (
     CandidateRecordDoc,
     PublicRecordsCopilot,
@@ -53,6 +59,7 @@ from permit_agent.letter.exporter import (
     export_letter_markdown,
     export_letter_pdf,
 )
+from permit_agent.letter.redline_pdf import export_redlined_plan_set_pdf
 from permit_agent.policy.impact import OrdinanceImpactSimulator
 from permit_agent.precheck.simulator import (
     PermitWhatIfSimulator,
@@ -162,6 +169,7 @@ def create_app(
     )
     what_if_simulator = PermitWhatIfSimulator(code_packs=all_packs)
     ordinance_impact_simulator = OrdinanceImpactSimulator()
+    ordinance_compiler = OrdinanceCodePackCompiler()
     pack_retrievers: dict[str, HybridCodeRetriever] = {
         pid: HybridCodeRetriever(p) for pid, p in all_packs.items()
     }
@@ -894,6 +902,107 @@ def create_app(
     @app.get("/api/audit/verify")
     def verify_audit_ledger() -> dict[str, Any]:
         return store.verify_audit_ledger_integrity()
+
+    # ------------------------------------------------------------------
+    # Phase 11 (v4.0) — Redline Plan PDFs, Batch ZIP Intake & Ordinance Compiler
+    # ------------------------------------------------------------------
+
+    @app.get("/api/applications/{application_id}/redline-pdf")
+    def export_application_redline_pdf(
+        application_id: str,
+        download: bool = Query(default=True),
+    ) -> Response:
+        try:
+            detail = store.get_application_detail(application_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+        ro = detail["review_output"]
+        try:
+            pdf_bytes = export_redlined_plan_set_pdf(
+                pdf_path=detail["pdf_path"],
+                application_id=application_id,
+                site_address=detail["site_address"],
+                overall_disposition=detail["overall_disposition"],
+                findings=ro.get("findings", []),
+                signed_off=bool(detail["signed_off"]),
+                signed_off_by=detail["signed_off_by"],
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+        disposition_mode = "attachment" if download else "inline"
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": (
+                    f'{disposition_mode}; filename="{application_id}_redlined_plans.pdf"'
+                )
+            },
+        )
+
+    @app.post("/api/applications/batch-upload")
+    async def upload_batch_zip(
+        batch_zip: UploadFile = File(...),
+        code_pack_id: str = Form(default="seattle_wa_dadu_2026"),
+        batch_prefix: str | None = Form(default=None),
+        _role: MunicipalRole = Depends(
+            require_municipal_role(
+                MunicipalRole.PERMIT_TECH,
+                MunicipalRole.EXAMINER,
+                MunicipalRole.SUPERVISOR,
+            )
+        ),
+    ) -> dict[str, Any]:
+        active_orch = resolve_orchestrator(code_pack_id=code_pack_id)
+        zip_bytes = await batch_zip.read()
+        processor = BatchPermitProcessor(
+            orchestrator=active_orch,
+            store=store,
+            uploads_dir=resolved_uploads,
+        )
+        try:
+            report = processor.process_zip_bytes(
+                zip_bytes=zip_bytes,
+                batch_prefix=(batch_prefix.strip() if batch_prefix and batch_prefix.strip() else None),
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"disclaimer": GOVERNANCE_DISCLAIMER, "report": report.model_dump()}
+
+    @app.get("/api/compiler/sample")
+    def get_sample_ordinance() -> dict[str, Any]:
+        return {
+            "jurisdiction_slug": "portland_or",
+            "jurisdiction_name": "City of Portland, OR",
+            "permit_type_name": "Detached ADU (PCC Title 33.205 & RIP2)",
+            "ordinance_markdown": SAMPLE_PORTLAND_OR_ORDINANCE,
+        }
+
+    @app.post("/api/compiler/compile", response_model=None)
+    def compile_ordinance_to_code_pack(
+        req: OrdinanceCompileRequest,
+        format: Literal["json", "zip"] = Query(default="json"),
+        _role: MunicipalRole = Depends(
+            require_municipal_role(MunicipalRole.EXAMINER, MunicipalRole.SUPERVISOR)
+        ),
+    ) -> Response | dict[str, Any]:
+        try:
+            bundle = ordinance_compiler.compile(req)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        if format == "zip":
+            zip_bytes = ordinance_compiler.package_as_zip_bytes(bundle)
+            return Response(
+                content=zip_bytes,
+                media_type="application/zip",
+                headers={
+                    "Content-Disposition": f'attachment; filename="{bundle.pack_id}.zip"'
+                },
+            )
+        return bundle.model_dump()
 
     return app
 

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "permit-agent"
-version = "3.5.0"
+version = "4.0.0"
 description = "Multi-jurisdiction agentic AI copilot for City Hall: building permit review, live GIS, pre-check simulator, MCP server, 311 triage & RCW 42.56 PRA redaction"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -33,6 +33,8 @@ permit-run-benchmark = "permit_agent.cli:run_benchmark_cli"
 permit-diff = "permit_agent.cli:diff_resubmission_cli"
 permit-api = "permit_agent.api.app:run_server"
 permit-mcp = "permit_agent.mcp.server:run_stdio_server"
+permit-batch = "permit_agent.cli:batch_triage_cli"
+permit-compile-pack = "permit_agent.cli:compile_ordinance_cli"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/permit_agent"]

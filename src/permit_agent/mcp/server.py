@@ -30,13 +30,17 @@ from permit_agent.cityhall.public_records import (
 )
 from permit_agent.cityhall.triage_311 import Citizen311Request, Service311TriageAgent
 from permit_agent.code_pack import CodePack, discover_code_packs
+from permit_agent.compiler.ordinance_compiler import (
+    OrdinanceCodePackCompiler,
+    OrdinanceCompileRequest,
+)
 from permit_agent.gis.seattle_gis import SeattleGISClient
 from permit_agent.precheck.simulator import PermitWhatIfSimulator, WhatIfSimulationInput
 from permit_agent.rag.retriever import HybridCodeRetriever
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "building-permit-review-agent"
-SERVER_VERSION = "3.5.0"
+SERVER_VERSION = "4.0.0"
 
 
 class PermitMCPServer:
@@ -52,6 +56,7 @@ class PermitMCPServer:
         cityhall_pack = self.code_packs.get("seattle_wa_cityhall_v2")
         self.triage_311 = Service311TriageAgent(code_pack=cityhall_pack)
         self.pra_copilot = PublicRecordsCopilot(code_pack=cityhall_pack)
+        self.ordinance_compiler = OrdinanceCodePackCompiler()
 
     def tool_definitions(self) -> list[dict[str, Any]]:
         pack_ids = sorted(self.code_packs.keys())
@@ -181,6 +186,15 @@ class PermitMCPServer:
                     "required": ["requester_name", "request_text", "document_text"],
                 },
             },
+            {
+                "name": "compile_municipal_ordinance",
+                "description": (
+                    "Compile raw municipal zoning ordinance text into a schema-validated, "
+                    "100%-citation-grounded CodePack (manifest.json, rules.json, corpus Markdown) "
+                    "and run an automated compliance smoke test."
+                ),
+                "inputSchema": OrdinanceCompileRequest.model_json_schema(),
+            },
         ]
 
     def call_tool(self, name: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -273,6 +287,10 @@ class PermitMCPServer:
                 ],
             )
             return self.pra_copilot.process_request(pra_req).model_dump()
+
+        if name == "compile_municipal_ordinance":
+            comp_req = OrdinanceCompileRequest.model_validate(args)
+            return self.ordinance_compiler.compile(comp_req).model_dump()
 
         raise KeyError(f"Unknown MCP tool '{name}'.")
 
