@@ -48,7 +48,11 @@ uv run permit-diff \
   --cycle1-dir benchmarks/seattle_wa_dadu_v1/cases/CASE-009 \
   --cycle2-dir benchmarks/seattle_wa_dadu_v1/cases/CASE-001
 
-# 8. Run unit, pipeline, API, calibration & dataset integrity tests
+# 8. Batch-triage a folder or .zip archive of permit packages & compile a new city ordinance
+uv run permit-batch --input /path/to/monday_batch.zip --code-pack-id seattle_wa_dadu_2026
+uv run permit-compile-pack --out-root /tmp/compiled_packs
+
+# 9. Run unit, pipeline, API, calibration & dataset integrity tests
 uv run pytest -v
 ```
 
@@ -117,3 +121,4 @@ docker compose up --build
 - [x] Phase 8 (v2.5): **Multi-State Expansion, Applicant Pre-Check Simulator & Native MCP Server** — **City of San Jose, CA ADU Code Pack (`sanjose_ca_adu_2026` / SJMC § 20.80.175 & Cal. Gov. Code § 66314)**, interactive **Applicant Pre-Check & Live "What-If" Dimensional Simulator (`/precheck`)** with cross-city comparison, and native **MCP JSON-RPC 2.0 `stdio` server (`permit-mcp`)**
 - [x] Phase 9 (v3.0): **Enterprise GovTech Governance, Policy Impact Studio & Permitting ERP Suite** — **Planning Director Ordinance Amendment Impact Simulator & Hybrid RAG Code Pack Studio (`/code-packs`)**, **Accela Civic Platform Construct API v4 & Tyler EnerGov** bidirectional ERP connectors (`src/permit_agent/erp/connectors.py`), and **PRD Section 9 Title-Block & VLM PII Isolation Guardrail** (`src/permit_agent/extraction/pii_guard.py`)
 - [x] Phase 10 (v3.5): **3-State National Expansion (WA / CA / TX), Municipal RBAC & Cryptographic SHA-256 Audit Ledger** — **City of Austin, TX Detached ADU Code Pack (`austin_tx_adu_2026` / LDC § 25-2-774 & HOME Initiative)**, **Role-Based Access Control (`src/permit_agent/auth/rbac.py`)**, **Supervisor CSV Queue Register Export (`/api/applications/export-csv`)**, and **Rolling SHA-256 Cryptographic Audit Ledger Verification (`/api/audit/verify`)**
+- [x] Phase 11 (v4.0): **Ordinance-to-Code-Pack Compiler, Bluebeam-Style Visual Redline Plan PDFs & Multi-Permit `.zip` Batch Triage** — **`OrdinanceCodePackCompiler` (`permit-compile-pack` & `/code-packs` Studio Tab)** compiling raw municipal zoning text (e.g., Portland, OR Title 33.205) into 100%-citation-grounded `.zip` Code Packs, **Visual Redlined Architectural Plan Set PDF Exporter (`/api/applications/{id}/redline-pdf`)** with clickable Bluebeam/Acrobat popup annotations, and **Zip-Slip-Hardened `.zip` Batch Triage Processor (`permit-batch` & `/api/applications/batch-upload`)**
