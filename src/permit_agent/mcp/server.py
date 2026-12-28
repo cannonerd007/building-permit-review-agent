@@ -38,10 +38,11 @@ from permit_agent.compiler.ordinance_compiler import (
 from permit_agent.gis.seattle_gis import SeattleGISClient
 from permit_agent.precheck.simulator import PermitWhatIfSimulator, WhatIfSimulationInput
 from permit_agent.rag.retriever import HybridCodeRetriever
+from permit_agent.security import MAX_PDF_UPLOAD_BYTES
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "building-permit-review-agent"
-SERVER_VERSION = "4.5.0"
+SERVER_VERSION = "5.0.0"
 
 
 class PermitMCPServer:
@@ -245,9 +246,21 @@ class PermitMCPServer:
 
         if name == "review_permit_pdf":
             raw_path = str(args.get("pdf_path", "")).strip()
+            if not raw_path:
+                raise ValueError("'pdf_path' must be non-empty.")
             pdf_path = Path(raw_path).expanduser().resolve()
-            if not pdf_path.exists():
-                raise FileNotFoundError(f"PDF plan set not found: {pdf_path}")
+            if not pdf_path.exists() or not pdf_path.is_file():
+                raise FileNotFoundError(f"PDF plan set file not found: {pdf_path}")
+            if pdf_path.suffix.lower() != ".pdf":
+                raise ValueError(f"Refusing non-PDF file extension: '{pdf_path.suffix}'")
+            size_bytes = pdf_path.stat().st_size
+            if size_bytes > MAX_PDF_UPLOAD_BYTES:
+                raise ValueError(
+                    f"PDF file size ({size_bytes} bytes) exceeds {MAX_PDF_UPLOAD_BYTES // (1024 * 1024)} MB limit."
+                )
+            with pdf_path.open("rb") as fh:
+                if fh.read(4) != b"%PDF":
+                    raise ValueError("Target file does not start with a valid %PDF header.")
             pack_id = str(args.get("code_pack_id", "seattle_wa_dadu_2026"))
             if pack_id not in self.code_packs:
                 raise KeyError(f"Unknown code_pack_id '{pack_id}'.")

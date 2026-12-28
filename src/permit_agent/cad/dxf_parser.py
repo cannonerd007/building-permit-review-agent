@@ -59,6 +59,8 @@ class DXFGeometryExtraction(BaseModel):
     site_address: str
     parcel_apn: str
     cad_layers_detected: list[str]
+    encroaches_lot_boundary: bool = False
+    overlaps_existing_structure: bool = False
     annotations_parsed: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -91,10 +93,75 @@ def _point_to_segment_dist(px: float, py: float, ax: float, ay: float, bx: float
     return math.hypot(px - proj_x, py - proj_y)
 
 
+def _segments_intersect(a1: Point2D, a2: Point2D, b1: Point2D, b2: Point2D) -> bool:
+    """Return True if closed line segments [a1, a2] and [b1, b2] intersect."""
+    def _ccw_cross(o: Point2D, u: Point2D, v: Point2D) -> float:
+        return (u[0] - o[0]) * (v[1] - o[1]) - (u[1] - o[1]) * (v[0] - o[0])
+
+    d1 = _ccw_cross(b1, b2, a1)
+    d2 = _ccw_cross(b1, b2, a2)
+    d3 = _ccw_cross(a1, a2, b1)
+    d4 = _ccw_cross(a1, a2, b2)
+
+    if ((d1 > 1e-9 and d2 < -1e-9) or (d1 < -1e-9 and d2 > 1e-9)) and (
+        (d3 > 1e-9 and d4 < -1e-9) or (d3 < -1e-9 and d4 > 1e-9)
+    ):
+        return True
+    if abs(d1) <= 1e-9 and _point_to_segment_dist(a1[0], a1[1], b1[0], b1[1], b2[0], b2[1]) <= 1e-7:
+        return True
+    if abs(d2) <= 1e-9 and _point_to_segment_dist(a2[0], a2[1], b1[0], b1[1], b2[0], b2[1]) <= 1e-7:
+        return True
+    if abs(d3) <= 1e-9 and _point_to_segment_dist(b1[0], b1[1], a1[0], a1[1], a2[0], a2[1]) <= 1e-7:
+        return True
+    if abs(d4) <= 1e-9 and _point_to_segment_dist(b2[0], b2[1], a1[0], a1[1], a2[0], a2[1]) <= 1e-7:
+        return True
+    return False
+
+
+def _point_in_or_on_polygon(pt: Point2D, poly: list[Point2D]) -> bool:
+    """Return True if `pt` lies inside `poly` or on its boundary (ray-casting)."""
+    px, py = pt
+    n = len(poly)
+    inside = False
+    for i in range(n):
+        x1, y1 = poly[i]
+        x2, y2 = poly[(i + 1) % n]
+        if _point_to_segment_dist(px, py, x1, y1, x2, y2) <= 1e-6:
+            return True
+        if (y1 > py) != (y2 > py):
+            x_intersect = x1 + (py - y1) * (x2 - x1) / (y2 - y1)
+            if px < x_intersect:
+                inside = not inside
+    return inside
+
+
+def _segment_to_polygon_min_dist(a: Point2D, b: Point2D, poly: list[Point2D]) -> float:
+    m = len(poly)
+    for j in range(m):
+        if _segments_intersect(a, b, poly[j], poly[(j + 1) % m]):
+            return 0.0
+    best = min(
+        _point_to_segment_dist(a[0], a[1], poly[j][0], poly[j][1], poly[(j + 1) % m][0], poly[(j + 1) % m][1])
+        for j in range(m)
+    )
+    for p in poly:
+        best = min(best, _point_to_segment_dist(p[0], p[1], a[0], a[1], b[0], b[1]))
+    return best
+
+
 def _polygon_min_distance(poly_a: list[Point2D], poly_b: list[Point2D]) -> float:
-    """Compute exact minimum Euclidean distance between two non-overlapping 2D polygons."""
-    best = float("inf")
+    """Compute exact minimum Euclidean distance between two 2D polygons (0.0 if overlapping)."""
     na, nb = len(poly_a), len(poly_b)
+    if na >= 3 and nb >= 3:
+        for i in range(na):
+            a1, a2 = poly_a[i], poly_a[(i + 1) % na]
+            for j in range(nb):
+                if _segments_intersect(a1, a2, poly_b[j], poly_b[(j + 1) % nb]):
+                    return 0.0
+        if _point_in_or_on_polygon(poly_a[0], poly_b) or _point_in_or_on_polygon(poly_b[0], poly_a):
+            return 0.0
+
+    best = float("inf")
     for i in range(na):
         px, py = poly_a[i]
         for j in range(nb):
@@ -119,13 +186,19 @@ def _edge_setbacks(
     adu: list[Point2D],
     lot_bbox: tuple[float, float, float, float],
     adu_bbox: tuple[float, float, float, float],
-) -> tuple[float, float, float, float]:
-    """Return (front, rear, left, right) clearances from ADU to lot edges by outward normal."""
+) -> tuple[float, float, float, float, bool]:
+    """Return (front, rear, left, right, encroaches) clearances by outward normal.
+
+    If any ADU vertex protrudes outside a lot edge's outward half-plane or lies outside
+    the parcel polygon, that violated yard setback is clamped to `0.0 ft` and
+    `encroaches` is set True so outside-the-parcel footprints never masquerade as positive clearances.
+    """
     signed = sum(
         lot[i][0] * lot[(i + 1) % len(lot)][1] - lot[(i + 1) % len(lot)][0] * lot[i][1]
         for i in range(len(lot))
     )
     pts = lot if signed > 0 else lot[::-1]  # counter-clockwise => outward normal = (dy, -dx)
+    encroaches = any(not _point_in_or_on_polygon(v, pts) for v in adu)
     best: dict[str, float] = {"front": math.inf, "rear": math.inf, "left": math.inf, "right": math.inf}
     n = len(pts)
     for i in range(n):
@@ -136,14 +209,24 @@ def _edge_setbacks(
             continue
         nx, ny = dy / length, -dx / length
         key = "front" if ny <= -0.5 else "rear" if ny >= 0.5 else ("left" if nx < 0 else "right")
-        best[key] = min(best[key], _polygon_min_distance([a, b], adu))
+        # Signed outward projection: > 0 means vertex crosses past this lot boundary
+        overhang = any(((v[0] - a[0]) * nx + (v[1] - a[1]) * ny) > 1e-5 for v in adu)
+        if overhang:
+            encroaches = True
+            best[key] = 0.0
+        else:
+            best[key] = min(best[key], _segment_to_polygon_min_dist(a, b, adu))
     lx0, ly0, lx1, ly1 = lot_bbox
     ax0, ay0, ax1, ay1 = adu_bbox
     fallback = {
         "front": ay0 - ly0, "rear": ly1 - ay1, "left": ax0 - lx0, "right": lx1 - ax1,
     }
     out = [round(max(0.0, best[k] if best[k] != math.inf else fallback[k]), 3) for k in ("front", "rear", "left", "right")]
-    return out[0], out[1], out[2], out[3]
+    if encroaches and all(v > 0.0 for v in out):
+        # Non-convex L-shaped notch encroachment fallback
+        min_idx = min(range(4), key=lambda k: out[k])
+        out[min_idx] = 0.0
+    return out[0], out[1], out[2], out[3], encroaches
 
 
 def _classify_cad_layer(layer_name: str) -> str:
@@ -290,7 +373,7 @@ def parse_dxf_geometry(dxf_text: str) -> DXFGeometryExtraction:
     # Convention: street frontage faces South (-Y). Clearances are TRUE distances from the ADU
     # polygon to each lot edge, classified by the edge's outward normal, so rotated,
     # trapezoidal, and L-shaped parcels are measured correctly (not by bounding box).
-    front_sb, rear_sb, left_sb, right_sb = _edge_setbacks(
+    front_sb, rear_sb, left_sb, right_sb, encroaches_lot = _edge_setbacks(
         lot_poly.vertices, adu_poly.vertices, (lx0, ly0, lx1, ly1), (ax0, ay0, ax1, ay1)
     )
     side_min = round(min(left_sb, right_sb), 3)
@@ -301,6 +384,7 @@ def parse_dxf_geometry(dxf_text: str) -> DXFGeometryExtraction:
         if house_poly is not None
         else 15.0
     )
+    overlaps_house = bool(house_poly is not None and bldg_sep <= 1e-6)
 
     gfa = _find_num(r"(?:ADU|DADU)\s+GFA\s*[:=]\s*([\d,.]+)", adu_poly.area_sqft)
     base_h = _find_num(r"BASE\s+HEIGHT\s*[:=]\s*([\d.]+)", 16.0)
@@ -336,6 +420,8 @@ def parse_dxf_geometry(dxf_text: str) -> DXFGeometryExtraction:
         site_address=address,
         parcel_apn=apn,
         cad_layers_detected=sorted(layers_seen),
+        encroaches_lot_boundary=encroaches_lot,
+        overlaps_existing_structure=overlaps_house,
         annotations_parsed={
             "raw_text_count": len(texts),
             "zoning": zoning,
